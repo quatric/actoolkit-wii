@@ -58,7 +58,7 @@ DEPENDS := $(OFILES:.o=.d)
 
 $(OUTPUT).dol: $(OUTPUT).elf
 $(OUTPUT).elf: $(OFILES)
-modeldata.o: $(dir $(OUTPUT))data/models.bin.z $(dir $(OUTPUT))data/pack.bin.z
+modeldata.o: $(dir $(OUTPUT))data/models.bin.z $(dir $(OUTPUT))data/pack.bin.z $(dir $(OUTPUT))data/designs.bin.z
 
 -include $(DEPENDS)
 

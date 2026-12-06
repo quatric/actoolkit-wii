@@ -4,7 +4,7 @@
 
 #include "editors.h"
 
-extern const uint8_t ac_models_z[], ac_models_z_end[], ac_pack_z[], ac_pack_z_end[];   /* modeldata.S */
+extern const uint8_t ac_models_z[], ac_models_z_end[], ac_pack_z[], ac_pack_z_end[], ac_designs_z[], ac_designs_z_end[];   /* modeldata.S */
 
 /* A bundled file, inflated on first use (NULL when out of memory or the stream is bad). */
 static const uint8_t *inflate_bundle(const uint8_t *z, const uint8_t *end, size_t *len)
@@ -24,6 +24,16 @@ const uint8_t *bundled_pack(size_t *len)
     if (!p) p = inflate_bundle(ac_pack_z, ac_pack_z_end, &n);
     *len = n;
     return p;
+}
+
+/* Official design i's 0x880-byte City Folk pattern record, or NULL. */
+const uint8_t *official_design(int i)
+{
+    static const uint8_t *d;
+    static size_t n;
+    if (!d) d = inflate_bundle(ac_designs_z, ac_designs_z_end, &n);
+    if (!d || i < 0 || (size_t)(i + 1) * 0x880 > n) return NULL;
+    return d + (size_t)i * 0x880;
 }
 
 /* The model block (LZ10-packed BRRES) of villager id 0..465, or NULL when there is none. */

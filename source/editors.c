@@ -405,6 +405,30 @@ static void pattern_import(ac_save_t *s, int set, int slot)
     free(b);
 }
 
+/* The official designs Wendell gave out over WiiConnect24, byte for byte as dumped from real saves (creator Wendell
+ * under his name in that language, the clothing style no in-game edit can set), so they're the real thing */
+static void design_row(int i, char *out, size_t n, void *ctx)
+{
+    (void)ctx;
+    snprintf(out, n, "%-20s %s", official_designs[i].name, official_designs[i].language);
+}
+static void pattern_official(ac_save_t *s, int set, int slot)
+{
+    size_t len, off = ac_pattern_block(s, set, slot, &len);
+    if (!ac_is_accf(s) || len != 0x880 || !ac_in_range(s, off, len)) {
+        ui_message("Official designs", "These are City Folk designs; they can only go into a City Folk pattern slot.");
+        return;
+    }
+    static int cur;
+    int r = ui_list("Official design (from Wendell)", official_design_count, design_row, NULL, cur, "A: Put it here  B: Cancel", 0, NULL);
+    if (r < 0) return;
+    cur = r;
+    const uint8_t *d = official_design(r);
+    if (!d) { ui_message("Official designs", "The built-in designs couldn't be unpacked (out of memory?)."); return; }
+    memcpy(s->data + off, d, len);
+    s->modified = true;
+}
+
 /* 24/32-bit uncompressed BMP, any size: scaled to 32x32 and matched to the nearest colour of the pattern's palette */
 static void pattern_from_bmp(ac_save_t *s, int set, int slot)
 {
@@ -465,8 +489,8 @@ static void pattern_details(ac_save_t *s, int set, int slot)
 static void pattern_more(ac_save_t *s, int set, int slot)
 {
     const char *const items[] = { "Title, creator and town", "Palette", "Export to SD (.pat)", "Import a .pat",
-                                  "Make it from a picture (.bmp)", "Copy to another slot" };
-    int pick = ui_menu("Pattern", items, 6, 0);
+                                  "Make it from a picture (.bmp)", "Copy to another slot", "Official design (Wendell)..." };
+    int pick = ui_menu("Pattern", items, 7, 0);
     if (pick == 0) pattern_details(s, set, slot);
     else if (pick == 1) {
         int v = ac_get_pattern_palette_index(s, set, slot);
@@ -474,6 +498,7 @@ static void pattern_more(ac_save_t *s, int set, int slot)
     } else if (pick == 2) pattern_export(s, set, slot);
     else if (pick == 3) pattern_import(s, set, slot);
     else if (pick == 4) pattern_from_bmp(s, set, slot);
+    else if (pick == 6) pattern_official(s, set, slot);
     else if (pick == 5) {
         int64_t to = slot + 1;
         if (!ui_number("Copy pattern", "Copy over which slot of this set?", &to, 1, ac_pattern_set_count(s, set))) return;

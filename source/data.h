@@ -19,6 +19,10 @@ extern const gc_item_name_t gc_items[];
 extern const int gc_item_count;
 extern const char *const species_names[];
 extern const int species_count;
+/* the official City Folk designs (data_designs.c, records in data/designs.bin.z, tools/gen_designs.py) */
+typedef struct { const char *name, *language; } official_design_t;
+extern const official_design_t official_designs[];
+extern const int official_design_count;
 extern const char *const personality_names[];
 extern const int personality_count;
 extern const accf_npc_t accf_vanilla_npcs[];
