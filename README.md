@@ -107,13 +107,38 @@ from a checkout of the Linux version's Python databases (English names, ASCII on
 * Japanese / multi-language DLC names are not edited per language (a name is written to all ten).
 * The e+ <-> GAFE converter writes a new `.gci` to the SD card; it doesn't write cards directly.
 
-## Credits and license
+## License
 
-[ACToolkit (Linux)](https://github.com/imcynic/actoolkit-linux) by imcynic (MIT), itself from the original
-[ACToolkit 1.3](https://github.com/mattgj/actoolkit) Delphi source (town tasks, town and acre layout files, the town map
-layout), [ACSE](https://github.com/Cuyler36/ACSE) by Cuyler36 (MIT: pattern palettes, native fruit, weather, train
-station, islands), PattView 3 by Vash (where City Folk keeps its patterns), NPC_Tool 0.4b and EZ_DLC_Install 2 by DsPet (City Folk villager fields; DLC slots, pockets and the DLC check), SunakazeKun and the ACCF-DLC-Preservation contributors (the official designs and DLC items), with GC data from the [Animal Crossing decompilation](https://github.com/practice-1/ac-decomp), Nika (GC items and
-NPCs) and FinalHaunt (Deluxe mod references). `source/aes.*`, `sha1.*`, `md5.*`, the data.bin layout and the memory-card
-code come from [GodModeWii](https://github.com/quatric/GodModeWii), which is GPL-3.0, so this project is too.
-`libs/` bundles libwiiinput (controllers, keyboard, mouse; AGPL-3.0), libwiiosk (on-screen keyboard; zlib) and libwiiupdate
-(GitHub update check and installer, with mbedTLS and miniz; AGPL-3.0).
+ACToolkit for Wii is released under the **GNU General Public License v3.0** (see `LICENSE`), because it uses code from
+GodModeWii, which is GPL-3.0.
+
+Bundled libraries in `libs/`:
+
+* libwiiinput (controllers, keyboard, mouse): AGPL-3.0
+* libwiiosk (on-screen keyboard): zlib
+* libwiiupdate (GitHub update check and installer, with mbedTLS and miniz): AGPL-3.0
+
+## Credits
+
+* [ACToolkit (Linux)](https://github.com/imcynic/actoolkit-linux) by imcynic (MIT): the editor this is a port of
+* [ACToolkit 1.3](https://github.com/mattgj/actoolkit) (Delphi source): town tasks, town and acre layout files, the town
+  map layout
+* [ACSE](https://github.com/Cuyler36/ACSE) by Cuyler36 (MIT): pattern palettes, native fruit, weather, train station,
+  islands
+* PattView 3 by Vash: where City Folk keeps its patterns
+* NPC_Tool 0.4b and EZ_DLC_Install 2 by DsPet: City Folk villager fields; DLC slots, pockets and the DLC check
+* [ACCF-DLC-Preservation](https://github.com/SunakazeKun/ACCF-DLC-Preservation) by SunakazeKun and its contributors: the
+  official designs and DLC items
+* [Animal Crossing decompilation](https://github.com/practice-1/ac-decomp): GameCube data
+* Nika: GameCube items and villagers
+* FinalHaunt: Deluxe mod references
+* [GodModeWii](https://github.com/quatric/GodModeWii): `source/aes.*`, `sha1.*`, `md5.*`, the data.bin layout and the
+  memory-card code
+
+
+---
+
+## Contact
+
+- Email: quatricsoftware@gmail.com
+- Discord: https://discord.gg/GDsUqK498S
