@@ -656,6 +656,30 @@ void ac_set_nook_style(ac_save_t *s, int v)
     ac_w8(s, 0x630C3, v & 0xFF);
     ac_w8(s, 0x630C3 + 4, v & 0xFF);
 }
+static size_t gc_town_misc(const ac_save_t *s) { return ac_soff(s, ac_is_eplus(s) ? 0x22B18 : 0x20F18); }   /* station, weather */
+
+int ac_get_native_fruit(const ac_save_t *s)
+{
+    int v = ac_is_accf(s) ? (ac_u16(s, 0x683C2) >> 2) & 0xFF : ac_u16(s, ac_soff(s, ac_is_eplus(s) ? 0x2259C : 0x20688)) & 0xFF;
+    return v > 4 ? 0 : v;
+}
+void ac_set_native_fruit(ac_save_t *s, int v)
+{
+    if (v < 0 || v > 4) return;
+    if (ac_is_accf(s)) ac_w16(s, 0x683C2, 0x9000 | v << 2);
+    else ac_w16(s, ac_soff(s, ac_is_eplus(s) ? 0x2259C : 0x20688), 0x2800 | v);
+}
+int ac_get_weather(const ac_save_t *s) { return ac_is_gc(s) ? ac_u8(s, gc_town_misc(s) + 1) >> 4 : -1; }
+void ac_set_weather(ac_save_t *s, int v)
+{
+    if (ac_is_gc(s) && v >= 0 && v <= 4) ac_w8(s, gc_town_misc(s) + 1, (ac_u8(s, gc_town_misc(s) + 1) & 0x0F) | v << 4);
+}
+int ac_get_train_station(const ac_save_t *s) { return ac_is_gc(s) ? ac_u8(s, gc_town_misc(s)) : -1; }
+void ac_set_train_station(ac_save_t *s, int v)
+{
+    if (ac_is_gc(s) && v >= 0 && v <= 14) ac_w8(s, gc_town_misc(s), v);
+}
+
 int ac_get_grass_style(const ac_save_t *s)
 {
     if (ac_is_gc(s)) {
@@ -702,6 +726,71 @@ int ac_get_grass(const ac_save_t *s, int i)
 void ac_set_grass(ac_save_t *s, int i, int v)
 {
     if (!ac_is_gc(s) && i >= 0 && i < s->prof.grass_data_size) ac_w8(s, ac_soff(s, s->prof.grass_data_offset) + i, v);
+}
+
+int ac_town_tile_index(int x, int y) { return ((y / 16) * 5 + x / 16) * 256 + (y % 16) * 16 + x % 16; }
+int ac_grass_index(int x, int y)
+{
+    int lx = x % 16, ly = y % 16;
+    return ((y / 16) * 5 + x / 16) * 256 + ((ly / 4) * 2 + lx / 8) * 32 + (ly % 4) * 8 + lx % 8;
+}
+
+/* the tasks of ACToolkit 1.3's town editor, with its item ranges */
+int ac_town_task(ac_save_t *s, int task)
+{
+    if (!ac_is_accf(s)) return 0;
+    int n = 0;
+    for (int i = 0; i < s->prof.town_item_count; i++) {
+        int c = ac_town_item(s, i), to = -1;
+        switch (task) {
+        case TASK_REMOVE_ITEMS: if (c >= 0x9000 && c <= 0xCF54) to = 0xFFF1; break;
+        case TASK_REMOVE_TREES: if (c >= 0x0001 && c <= 0x0056) to = 0xFFF1; break;
+        case TASK_REMOVE_FLOWERS: if (c >= 0x009E && c <= 0x00DD) to = 0xFFF1; break;
+        case TASK_REMOVE_ROCKS: if (c >= 0x005B && c <= 0x0073) to = 0xFFF1; break;
+        case TASK_REMOVE_PATTERNS: if (c >= 0x0074 && c <= 0x0093) to = 0xFFF1; break;
+        case TASK_REMOVE_WEEDS: if ((c >= 0x0057 && c <= 0x005A) || (c >= 0x00DE && c <= 0x00E1)) to = 0xFFF1; break;
+        case TASK_REVIVE_FLOWERS: if (c >= 0x00BE && c <= 0x00DD) to = c - 0x20; break;   /* wilted -> healthy */
+        case TASK_REPLENISH_FRUIT:   /* a fruit tree with 0-2 fruit -> full */
+            if ((c >= 0x1D && c <= 0x1F) || (c >= 0x25 && c <= 0x27) || (c >= 0x2D && c <= 0x2F) || (c >= 0x35 && c <= 0x37) ||
+                (c >= 0x3D && c <= 0x3F) || (c >= 0x45 && c <= 0x47))
+                to = (c | 7) + 1;
+            break;
+        }
+        if (to < 0) continue;
+        if (task == TASK_REMOVE_ITEMS) {   /* a removed item is no longer buried */
+            int x = (i / 256) % 5 * 16 + i % 16, y = (i / 256) / 5 * 16 + (i % 256) / 16;
+            if (ac_is_buried(s, x, y % 16, (y / 16) * 5 + x / 16)) ac_toggle_buried(s, x, y % 16, (y / 16) * 5 + x / 16);
+        }
+        ac_set_town_item(s, i, to);
+        n++;
+    }
+    return n;
+}
+
+bool ac_export_town_layout(const ac_save_t *s, uint8_t *o)
+{
+    if (!ac_is_accf(s)) return false;
+    for (int y = 0; y < 80; y++)
+        for (int x = 0; x < 80; x++) *o++ = ac_get_grass(s, ac_grass_index(x, y));
+    for (int b = 0; b < AC_BUILDING_COUNT; b++) { int x, y; ac_get_building(s, b, &x, &y); *o++ = x, *o++ = y; }
+    for (int b = 0; b < AC_SIGN_COUNT; b++) { int x, y; ac_get_sign(s, b, &x, &y); *o++ = x, *o++ = y; }
+    for (int w = 0; w < 400; w++) { int v = ac_u16(s, 0x6B676 + w * 2); *o++ = v >> 8, *o++ = v; }
+    for (int y = 0; y < 80; y++)
+        for (int x = 0; x < 80; x++) { int v = ac_town_item(s, ac_town_tile_index(x, y)); *o++ = v >> 8, *o++ = v; }
+    return true;
+}
+
+bool ac_import_town_layout(ac_save_t *s, const uint8_t *in)
+{
+    if (!ac_is_accf(s)) return false;
+    for (int y = 0; y < 80; y++)
+        for (int x = 0; x < 80; x++) ac_set_grass(s, ac_grass_index(x, y), *in++);
+    for (int b = 0; b < AC_BUILDING_COUNT; b++, in += 2) ac_set_building(s, b, in[0], in[1]);
+    for (int b = 0; b < AC_SIGN_COUNT; b++, in += 2) ac_set_sign(s, b, in[0], in[1]);
+    for (int w = 0; w < 400; w++, in += 2) ac_w16(s, 0x6B676 + w * 2, in[0] << 8 | in[1]);
+    for (int y = 0; y < 80; y++)
+        for (int x = 0; x < 80; x++, in += 2) ac_set_town_item(s, ac_town_tile_index(x, y), in[0] << 8 | in[1]);
+    return true;
 }
 
 /* buildings 0-32 at 0x5EB0A, Pave (33) at 0x5EB90, the bus stop (34) at 0x5EB8A; coordinates carry a +0x10 offset */
@@ -1181,10 +1270,42 @@ void ac_fill_encyclopedia(ac_save_t *s, int p)
 
 /* ====================================================================== patterns */
 
-static size_t pattern_off(const ac_save_t *s, int p, int slot)
+int ac_pattern_sets(const ac_save_t *s) { return ac_is_gc(s) ? 4 : 10; }
+
+int ac_pattern_set_count(const ac_save_t *s, int set)
 {
-    if (slot < 0 || slot >= (s->prof.pattern_count ? s->prof.pattern_count : 8)) slot = 0;
-    return ac_soff(s, s->prof.player_start) + (size_t)p * s->prof.player_stride + s->prof.pattern_base + (size_t)slot * s->prof.pattern_stride;
+    if (set < 4) return s->prof.pattern_count ? s->prof.pattern_count : 8;
+    if (ac_is_gc(s)) return 0;
+    return set == 4 ? s->prof.villager_count : set == 5 ? 8 : set < 10 ? 64 : 0;
+}
+
+const char *ac_pattern_set_name(const ac_save_t *s, int set, char *tmp, size_t n)
+{
+    char name[40];
+    if (set == 4) return "Villagers";
+    if (set == 5) return "Town (Able Sisters)";
+    ac_get_player_name(s, set < 4 ? set : set - 6, name, sizeof name);
+    snprintf(tmp, n, "%s%s", name[0] ? name : "(empty)", set < 4 ? "" : " - storage");
+    return tmp;
+}
+
+/* City Folk offsets from PattView 3: 0x86C0 a player, 0x880 a pattern; villager patterns sit 0x19C0 into each
+ * villager, the town's 8 at 0x5EC80, and each player's 64 stored ones at 0x74060 + player * 0x22020. */
+static size_t pattern_off(const ac_save_t *s, int set, int slot)
+{
+    if (set < 0 || set >= ac_pattern_sets(s)) set = 0;
+    if (slot < 0 || slot >= ac_pattern_set_count(s, set)) slot = 0;
+    if (set < 4)
+        return ac_soff(s, s->prof.player_start) + (size_t)set * s->prof.player_stride + s->prof.pattern_base + (size_t)slot * s->prof.pattern_stride;
+    if (set == 4) return ac_soff(s, s->prof.villager_start) + (size_t)slot * s->prof.villager_stride + 0x19C0;
+    if (set == 5) return ac_soff(s, 0x5EC80) + (size_t)slot * 0x880;
+    return ac_soff(s, 0x74060) + (size_t)(set - 6) * 0x22020 + (size_t)slot * 0x880;
+}
+
+size_t ac_pattern_block(const ac_save_t *s, int set, int slot, size_t *len)
+{
+    *len = s->prof.pattern_stride;
+    return pattern_off(s, set, slot);
 }
 
 void ac_get_pattern_title(const ac_save_t *s, int p, int slot, char *out, size_t n)
@@ -1206,22 +1327,38 @@ void ac_get_pattern_creator(const ac_save_t *s, int p, int slot, char *out, size
     }
     ac_read_utf16(s, pattern_off(s, p, slot) + 0x838, 16, out, n);
 }
-int ac_get_pattern_palette_rgb(const ac_save_t *s, int p, int slot, uint8_t rgb[16][3])
+void ac_set_pattern_creator(ac_save_t *s, int p, int slot, const char *name)
 {
-    if (ac_is_gc(s)) return 0;
-    size_t off = pattern_off(s, p, slot) + 0x800;
-    for (int i = 0; i < 16; i++) {
-        int v = ac_u16(s, off + i * 2);
-        rgb[i][0] = ((v >> 11) & 0x1F) * 255 / 31;
-        rgb[i][1] = ((v >> 5) & 0x3F) * 255 / 63;
-        rgb[i][2] = (v & 0x1F) * 255 / 31;
-    }
-    return 16;
+    if (!ac_is_gc(s)) ac_write_utf16(s, pattern_off(s, p, slot) + 0x838, name, 8, 16);
+}
+void ac_get_pattern_town(const ac_save_t *s, int p, int slot, char *out, size_t n)
+{
+    out[0] = 0;
+    if (!ac_is_gc(s)) ac_read_utf16(s, pattern_off(s, p, slot) + 0x822, 16, out, n);
+}
+void ac_set_pattern_town(ac_save_t *s, int p, int slot, const char *name)
+{
+    if (!ac_is_gc(s)) ac_write_utf16(s, pattern_off(s, p, slot) + 0x822, name, 8, 16);
 }
 int ac_get_pattern_palette_index(const ac_save_t *s, int p, int slot)
 {
-    if (!ac_is_gc(s)) return -1;
-    return s->prof.pat_palette ? ac_u8(s, pattern_off(s, p, slot) + s->prof.pat_palette) : 0;
+    size_t at = pattern_off(s, p, slot) + (ac_is_gc(s) ? (size_t)s->prof.pat_palette : 0x86F);
+    return ac_u8(s, at) & 15;
+}
+void ac_set_pattern_palette_index(ac_save_t *s, int p, int slot, int pal)
+{
+    size_t at = pattern_off(s, p, slot) + (ac_is_gc(s) ? (size_t)s->prof.pat_palette : 0x86F);
+    ac_w8(s, at, pal & 15);
+}
+/* The games use one of 16 fixed palettes of 15 colours; a pixel value n shows colour n-1 (0 as 1). */
+int ac_get_pattern_palette_rgb(const ac_save_t *s, int p, int slot, uint8_t rgb[16][3])
+{
+    const uint32_t *pal = (ac_is_gc(s) ? gc_pattern_palettes : cf_pattern_palettes)[ac_get_pattern_palette_index(s, p, slot)];
+    for (int i = 0; i < 16; i++) {
+        uint32_t c = pal[i ? i - 1 : 0];
+        rgb[i][0] = c >> 16, rgb[i][1] = c >> 8, rgb[i][2] = c;
+    }
+    return 16;
 }
 
 /* GC: raster order, two pixels a byte (high nibble first). ACCF: C4, 8x8 pixel blocks of 32 bytes. */
@@ -1263,6 +1400,8 @@ bool ac_set_pattern_pixels(ac_save_t *s, int p, int slot, const uint8_t px[32][3
                 for (int row = 0; row < 8; row++)
                     for (int cp = 0; cp < 4; cp++)
                         *w++ = (px[by * 8 + row][bx * 8 + cp * 2] & 0xF) << 4 | (px[by * 8 + row][bx * 8 + cp * 2 + 1] & 0xF);
+        /* City Folk keeps the image four times over (0x800 bytes); PattView copies the first to the other three */
+        for (int k = 1; k < 4; k++) memcpy(s->data + off + k * 0x200, s->data + off, 0x200);
     }
     s->modified = true;
     return true;

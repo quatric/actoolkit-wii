@@ -35,4 +35,6 @@ extern const int gc_special_npc_count;
 extern const char *const gc_chars[256];
 extern const char *const eplus_chars[256];
 
+extern const uint32_t gc_pattern_palettes[16][15];   /* ARGB, from ACSE */
+extern const uint32_t cf_pattern_palettes[16][15];
 #endif

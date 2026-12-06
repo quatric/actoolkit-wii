@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "save.h"
+#include "data.h"
 
 static ac_save_t *mk(size_t len, const char *id, size_t idoff)
 {
@@ -84,6 +85,47 @@ int main(void)
     assert(ac_get_resident_id(s, 3) == 7);
     ac_set_resident_id(s, 3, 0xFFFF);
     assert(ac_get_resident_id(s, 3) == 0xFFFF);
+    /* town map: acre after acre; grass in 8x4 blocks within an acre (ACToolkit 1.3, ACSE) */
+    assert(ac_town_tile_index(17, 1) == 256 + 16 + 1 && ac_town_tile_index(0, 16) == 5 * 256);
+    assert(ac_grass_index(0, 0) == 0 && ac_grass_index(8, 0) == 32 && ac_grass_index(0, 4) == 64 && ac_grass_index(9, 5) == 64 + 32 + 8 + 1);
+    {
+        bool seen[6400] = { 0 };
+        for (int y = 0; y < 80; y++)
+            for (int x = 0; x < 80; x++) assert(!seen[ac_grass_index(x, y)]), seen[ac_grass_index(x, y)] = true;
+    }
+    ac_set_town_item(s, ac_town_tile_index(3, 3), 0x1D);   /* apple tree, 0 fruit */
+    ac_set_town_item(s, ac_town_tile_index(4, 3), 0x00C0);   /* a wilted flower */
+    assert(ac_town_task(s, TASK_REPLENISH_FRUIT) >= 1 && ac_town_item(s, ac_town_tile_index(3, 3)) == 0x20);
+    assert(ac_town_task(s, TASK_REVIVE_FLOWERS) >= 1 && ac_town_item(s, ac_town_tile_index(4, 3)) == 0xA0);
+    {
+        static uint8_t lay[AC_TOWN_LAYOUT_SIZE], lay2[AC_TOWN_LAYOUT_SIZE];
+        ac_set_grass(s, ac_grass_index(9, 5), 77);
+        assert(ac_export_town_layout(s, lay) && lay[5 * 80 + 9] == 77 && lay[7470 + 2 * (3 * 80 + 3) + 1] == 0x20);
+        assert(ac_import_town_layout(s, lay) && ac_export_town_layout(s, lay2) && !memcmp(lay, lay2, sizeof lay));
+    }
+    ac_set_native_fruit(s, 3);
+    assert(ac_get_native_fruit(s) == 3 && ac_u16(s, 0x683C2) == 0x900C);
+    /* patterns: sets, the four image copies, palette number at 0x86F */
+    assert(ac_pattern_sets(s) == 10 && ac_pattern_set_count(s, 4) == 10 && ac_pattern_set_count(s, 9) == 64);
+    {
+        size_t len, off = ac_pattern_block(s, 5, 1, &len);
+        assert(off == 0x5EC80 + 0x880 && len == 0x880);
+        assert(ac_pattern_block(s, 7, 2, &len) == 0x74060 + 0x22020 + 2 * 0x880);
+        assert(ac_pattern_block(s, 4, 3, &len) == 0x21B20 + 3 * 0x3040 + 0x19C0);
+        uint8_t px[32][32], back[32][32], rgb[16][3];
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++) px[y][x] = (x + y) & 15;
+        ac_set_pattern_pixels(s, 5, 1, px);
+        assert(ac_get_pattern_pixels(s, 5, 1, back) && !memcmp(px, back, sizeof px));
+        for (int k = 1; k < 4; k++) assert(!memcmp(s->data + off, s->data + off + k * 0x200, 0x200));
+        ac_set_pattern_palette_index(s, 5, 1, 2);
+        assert(s->data[off + 0x86F] == 2 && ac_get_pattern_palette_index(s, 5, 1) == 2);
+        ac_get_pattern_palette_rgb(s, 5, 1, rgb);
+        assert(rgb[1][0] == ((cf_pattern_palettes[2][0] >> 16) & 0xFF) && !memcmp(rgb[0], rgb[1], 3));
+        ac_set_pattern_town(s, 5, 1, "Oak");
+        ac_get_pattern_town(s, 5, 1, buf, sizeof buf);
+        assert(!strcmp(buf, "Oak") && s->data[off + 0x823] == 'O');
+    }
     /* GC */
     s = mk(0x72040, "GAFE", 0);
     assert(ac_is_gc(s) && s->save_start == 0x26040);
@@ -92,6 +134,11 @@ int main(void)
     assert(!strcmp(buf, "Nook") && ac_player_exists(s, 0));
     ac_set_turnip_pattern(s, 2);
     assert(ac_get_turnip_pattern(s) == 2 && !ac_set_turnip_pattern(s, 3));
+    ac_set_native_fruit(s, 4);
+    ac_set_weather(s, 2);
+    ac_set_train_station(s, 9);
+    assert(ac_get_native_fruit(s) == 4 && ac_u16(s, s->save_start + 0x20688) == 0x2804);
+    assert(ac_get_weather(s) == 2 && ac_get_train_station(s) == 9 && ac_u8(s, s->save_start + 0x20F18) == 9);
     ac_update_all_crc(s);
     assert(ac_check_all_crc(s, buf, sizeof buf) == 0);
     /* e+ */

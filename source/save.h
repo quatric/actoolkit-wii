@@ -153,11 +153,30 @@ void ac_set_emotions(ac_save_t *s, int p, const int e[4]);
 /* ---- town ---- */
 int ac_get_nook_style(const ac_save_t *s);
 void ac_set_nook_style(ac_save_t *s, int v);
+/* from ACSE: the town's native fruit (all games), the GameCube weather and train station */
+int ac_get_native_fruit(const ac_save_t *s);   /* 0-4: GC Apple Cherry Pear Peach Orange, ACCF Apple Orange Pear Peach Cherry */
+void ac_set_native_fruit(ac_save_t *s, int v);
+int ac_get_weather(const ac_save_t *s);        /* GC: 0-4 None Rain Snow Cherry blossoms Fall leaves; -1 elsewhere */
+void ac_set_weather(ac_save_t *s, int v);
+int ac_get_train_station(const ac_save_t *s);  /* GC: 0-14; -1 elsewhere */
+void ac_set_train_station(ac_save_t *s, int v);
 int ac_get_grass_style(const ac_save_t *s);
 void ac_set_grass_style(ac_save_t *s, int v);
 int ac_get_gate_style(const ac_save_t *s);
 void ac_set_gate_style(ac_save_t *s, int v);
 void ac_clear_sold_out_flags(ac_save_t *s);
+/* The town map is stored acre after acre (16x16 tiles each, 5 acres a row) in every game; City Folk's grass map
+ * is, within each acre, eight blocks of 8x4 tiles (mattgj's ACToolkit 1.3 reads it so; a real save's grass only
+ * looks continuous that way). */
+int ac_town_tile_index(int x, int y);
+int ac_grass_index(int x, int y);
+enum { TASK_REMOVE_ITEMS, TASK_REMOVE_TREES, TASK_REMOVE_FLOWERS, TASK_REMOVE_ROCKS, TASK_REMOVE_PATTERNS,
+       TASK_REMOVE_WEEDS, TASK_REVIVE_FLOWERS, TASK_REPLENISH_FRUIT, TASK_COUNT };
+int ac_town_task(ac_save_t *s, int task);   /* City Folk; returns how many tiles changed */
+/* ACToolkit 1.3's "Town Layout" .bin: grass, building and sign coordinates, buried map, item map (20270 bytes) */
+#define AC_TOWN_LAYOUT_SIZE (6400 + 70 + 200 + 800 + 12800)
+bool ac_export_town_layout(const ac_save_t *s, uint8_t *out);
+bool ac_import_town_layout(ac_save_t *s, const uint8_t *in);
 uint16_t ac_town_item(const ac_save_t *s, int idx);
 void ac_set_town_item(ac_save_t *s, int idx, uint32_t v);
 uint16_t ac_acre(const ac_save_t *s, int idx);
@@ -239,12 +258,22 @@ int ac_get_encyclopedia_insects(const ac_save_t *s, int p, bool *out);  /* 64 */
 int ac_get_encyclopedia_fish(const ac_save_t *s, int p, bool *out);     /* 68 */
 void ac_fill_encyclopedia(ac_save_t *s, int p);
 
-/* ---- patterns ---- */
+/* ---- patterns ----
+ * A pattern is (set, slot). Sets 0-3 are the players' own patterns; City Folk adds 4: the villagers' (one each),
+ * 5: the town's (Able Sisters), 6-9: each player's house storage (64). Layout as PattView 3 and ACSE use it. */
+int ac_pattern_sets(const ac_save_t *s);
+int ac_pattern_set_count(const ac_save_t *s, int set);
+const char *ac_pattern_set_name(const ac_save_t *s, int set, char *tmp, size_t n);
+size_t ac_pattern_block(const ac_save_t *s, int set, int slot, size_t *len);   /* offset and size of the whole record */
 void ac_get_pattern_title(const ac_save_t *s, int p, int slot, char *out, size_t n);
 void ac_set_pattern_title(ac_save_t *s, int p, int slot, const char *title);
 void ac_get_pattern_creator(const ac_save_t *s, int p, int slot, char *out, size_t n);
-int ac_get_pattern_palette_rgb(const ac_save_t *s, int p, int slot, uint8_t rgb[16][3]);   /* ACCF: 16, GC: 0 */
-int ac_get_pattern_palette_index(const ac_save_t *s, int p, int slot);
+void ac_set_pattern_creator(ac_save_t *s, int p, int slot, const char *name);   /* City Folk only */
+void ac_get_pattern_town(const ac_save_t *s, int p, int slot, char *out, size_t n);
+void ac_set_pattern_town(ac_save_t *s, int p, int slot, const char *name);      /* City Folk only */
+int ac_get_pattern_palette_rgb(const ac_save_t *s, int p, int slot, uint8_t rgb[16][3]);   /* 16 */
+int ac_get_pattern_palette_index(const ac_save_t *s, int p, int slot);   /* 0-15 */
+void ac_set_pattern_palette_index(ac_save_t *s, int p, int slot, int pal);
 bool ac_get_pattern_pixels(const ac_save_t *s, int p, int slot, uint8_t px[32][32]);
 bool ac_set_pattern_pixels(ac_save_t *s, int p, int slot, const uint8_t px[32][32]);
 

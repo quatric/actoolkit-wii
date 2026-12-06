@@ -50,7 +50,7 @@ clean:
 
 # Host-side checks of the save handler (no Wii needed)
 host-test:
-	cc -Wall -Isource tests/host_test.c source/save.c source/profiles.c source/data_chars.c -o /tmp/actoolkit-host-test && /tmp/actoolkit-host-test
+	cc -Wall -Isource tests/host_test.c source/save.c source/profiles.c source/data_chars.c source/data_palettes.c -o /tmp/actoolkit-host-test && /tmp/actoolkit-host-test
 
 else
 

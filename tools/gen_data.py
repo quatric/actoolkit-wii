@@ -80,8 +80,14 @@ with open(out / "data_npcs.c", "w") as f:
         f.write(vrow(i, vanilla_npcs.VANILLA_VILLAGERS[i]) + ",\n")
     f.write("};\nconst int accf_vanilla_npc_count = %d;\n" % len(vanilla_npcs.VANILLA_VILLAGERS))
     f.write("const accf_npc_t accf_deluxe_npcs[] = {\n")
+    # The Linux table numbers the Deluxe villagers by their place in pack.bin, but 12 ids (280, 297, ...) are unused,
+    # so from 280 on that place is not the id: take the real one from the entry's first u16.
+    import zlib
+    z = (Path(__file__).parent.parent / "data" / "pack.bin.z").read_bytes()
+    pack = zlib.decompress(z[4:])
+    real = [int.from_bytes(pack[32 + k * 408:34 + k * 408], "big") for k in range(int.from_bytes(pack[:4], "big"))]
     for i in sorted(deluxe_items.DELUXE_VILLAGERS):
-        f.write(vrow(i, deluxe_items.DELUXE_VILLAGERS[i]) + ",\n")
+        f.write(vrow(real[i], deluxe_items.DELUXE_VILLAGERS[i]) + ",\n")
     f.write("};\nconst int accf_deluxe_npc_count = %d;\n" % len(deluxe_items.DELUXE_VILLAGERS))
     f.write("const gc_npc_t gc_villagers[] = {\n")
     for i in sorted(vanilla_npcs.GC_VILLAGER_NAMES):

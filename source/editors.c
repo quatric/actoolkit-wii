@@ -250,13 +250,8 @@ static void ed_catalog(pctx_t *c)
     }
 }
 
-/* ---- patterns: 32x32, 16 colours (ACCF has its own palette, the GC games a palette number) */
-/* the pattern's colours: ACCF keeps an RGB565 palette, the GC games only a palette number (a grey ramp stands in) */
-static void pattern_rgb(const ac_save_t *s, int p, int slot, uint8_t rgb[16][3])
-{
-    if (ac_get_pattern_palette_rgb(s, p, slot, rgb) > 0) return;
-    for (int i = 0; i < 16; i++) rgb[i][0] = rgb[i][1] = rgb[i][2] = i * 17;
-}
+/* ---- patterns: 32x32, a pixel picks one of the 15 colours of the pattern's palette (one of 16 fixed ones) */
+static void pattern_rgb(const ac_save_t *s, int p, int slot, uint8_t rgb[16][3]) { ac_get_pattern_palette_rgb(s, p, slot, rgb); }
 
 static void draw_pattern(const uint8_t px[32][32], const uint8_t rgb[16][3], int x0, int y0, int cell)
 {
@@ -292,8 +287,8 @@ static void ed_pattern_edit(ac_save_t *s, int p, int slot)
             if (ui_pointer_down()) px[cy][cx] = color;
         }
         ui_box(x0 + cx * cell - 1, y0 + cy * cell - 1, cell + 2, cell + 2, 255, 40, 40);
-        for (int i = 0; i < 16; i++) {   /* palette: click a colour */
-            int bx = sx + (i % 4) * 42, by = y0 + (i / 4) * 42;
+        for (int i = 1; i < 16; i++) {   /* palette: click a colour (values 1-15; 0 shows as 1) */
+            int bx = sx + ((i - 1) % 4) * 42, by = y0 + ((i - 1) / 4) * 42;
             ui_fill(bx, by, 36, 36, rgb[i][0], rgb[i][1], rgb[i][2]);
             ui_box(bx - 1, by - 1, 38, 38, i == color ? 255 : 90, i == color ? 216 : 100, i == color ? 96 : 130);
             if (i == color) ui_box(bx - 2, by - 2, 40, 40, 255, 216, 96);
@@ -307,80 +302,213 @@ static void ed_pattern_edit(ac_save_t *s, int p, int slot)
         if (k & UI_DOWN) cy = (cy + 1) & 31;
         if (k & UI_LEFT) cx = (cx + 31) & 31;
         if (k & UI_RIGHT) cx = (cx + 1) & 31;
-        if (k & (UI_PLUS | UI_TWO)) color = (color + 1) & 15;
-        if (k & (UI_MINUS | UI_ONE)) color = (color + 15) & 15;
+        if (k & (UI_PLUS | UI_TWO)) color = color % 15 + 1;
+        if (k & (UI_MINUS | UI_ONE)) color = (color + 13) % 15 + 1;
         if (!ptr && ((k & UI_A) || ((ui_held() & UI_A) && (k & UI_ANY_DIR)))) px[cy][cx] = color;
         if (done || (k & UI_B)) break;
     }
     if (memcmp(orig, px, sizeof px)) ac_set_pattern_pixels(s, p, slot, px);   /* only viewing leaves the save untouched */
 }
 
-static void pattern_rename(pctx_t *c, int slot)
+static void pattern_rename(ac_save_t *s, int set, int slot)
 {
     char t[64];
-    ac_get_pattern_title(c->s, c->p, slot, t, sizeof t);
-    if (ui_text("Pattern title", t, ac_is_gc(c->s) && c->s->prof.pat_title_size ? c->s->prof.pat_title_size : 16))
-        ac_set_pattern_title(c->s, c->p, slot, t);
+    ac_get_pattern_title(s, set, slot, t, sizeof t);
+    if (ui_text("Pattern title", t, ac_is_gc(s) && s->prof.pat_title_size ? s->prof.pat_title_size : 16))
+        ac_set_pattern_title(s, set, slot, t);
 }
 
-/* The pattern viewer of the Linux version: every slot as a thumbnail, the chosen one large with its title, creator
- * and palette. */
+static const char *const PALETTE_NAMES[16] = { "Palette 1", "Palette 2", "Palette 3", "Palette 4", "Palette 5", "Palette 6",
+    "Palette 7", "Palette 8", "Palette 9", "Palette 10", "Palette 11", "Palette 12", "Palette 13", "Palette 14",
+    "Palette 15", "Palette 16" };
+
+/* .pat is PattView's file: the pattern record as the save holds it (0x880 bytes for City Folk) */
+static void pattern_export(ac_save_t *s, int set, int slot)
+{
+    size_t len, off = ac_pattern_block(s, set, slot, &len);
+    char dir[200], path[300], t[64], a[40];
+    if (!sd_dir(dir, sizeof dir)) { ui_message("Export", "No SD card or USB drive is mounted."); return; }
+    ac_get_pattern_title(s, set, slot, t, sizeof t);
+    ui_ascii(a, sizeof a, t[0] ? t : "pattern");
+    for (char *q = a; *q; q++)
+        if (!((*q >= '0' && *q <= '9') || (*q >= 'A' && *q <= 'Z') || (*q >= 'a' && *q <= 'z') || *q == '-')) *q = '_';
+    snprintf(path, sizeof path, "%s/%s-%d-%d.pat", dir, a, set, slot);
+    char m[360];
+    if (ac_in_range(s, off, len) && write_whole(path, s->data + off, len)) snprintf(m, sizeof m, "Pattern written to\n%s", path);
+    else snprintf(m, sizeof m, "Couldn't write %s", path);
+    ui_message("Export", m);
+}
+
+static void pattern_import(ac_save_t *s, int set, int slot)
+{
+    char path[300];
+    size_t len, off = ac_pattern_block(s, set, slot, &len), flen;
+    if (!browse_file("Pick a pattern (.pat)", path, sizeof path)) return;
+    uint8_t *b = read_whole(path, &flen);
+    if (!b) { ui_message("Import", "Couldn't read the file."); return; }
+    if (flen != len || !ac_in_range(s, off, len)) {
+        char m[120];
+        snprintf(m, sizeof m, "A pattern from this game is %u bytes; this file is %u.", (unsigned)len, (unsigned)flen);
+        ui_message("Import", m);
+    } else {
+        memcpy(s->data + off, b, len);
+        s->modified = true;
+    }
+    free(b);
+}
+
+/* 24/32-bit uncompressed BMP, any size: scaled to 32x32 and matched to the nearest colour of the pattern's palette */
+static void pattern_from_bmp(ac_save_t *s, int set, int slot)
+{
+    char path[300];
+    size_t n;
+    if (!browse_file("Pick a picture (.bmp, 24 or 32 bit)", path, sizeof path)) return;
+    uint8_t *b = read_whole(path, &n);
+    if (!b) { ui_message("Picture", "Couldn't read the file."); return; }
+    #define LE32(o) ((uint32_t)b[o] | b[(o) + 1] << 8 | b[(o) + 2] << 16 | (uint32_t)b[(o) + 3] << 24)
+    int32_t w = n >= 54 ? (int32_t)LE32(18) : 0, h = n >= 54 ? (int32_t)LE32(22) : 0;
+    int bpp = n >= 54 ? b[28] | b[29] << 8 : 0;
+    uint32_t data = n >= 54 ? LE32(10) : 0, comp = n >= 54 ? LE32(30) : 1;
+    bool flip = h > 0;
+    if (h < 0) h = -h;
+    size_t stride = ((size_t)w * (bpp / 8) + 3) & ~(size_t)3;
+    if (n < 54 || b[0] != 'B' || b[1] != 'M' || (bpp != 24 && bpp != 32) || (comp != 0 && comp != 3) || w <= 0 || h <= 0 ||
+        data + stride * (size_t)h > n) {
+        ui_message("Picture", "Only uncompressed 24 or 32 bit .bmp pictures can be used.");
+        free(b);
+        return;
+    }
+    uint8_t rgb[16][3], px[32][32];
+    pattern_rgb(s, set, slot, rgb);
+    for (int y = 0; y < 32; y++)
+        for (int x = 0; x < 32; x++) {
+            int sx = x * w / 32, sy = y * h / 32;
+            const uint8_t *q = b + data + (size_t)(flip ? h - 1 - sy : sy) * stride + (size_t)sx * (bpp / 8);
+            int best = 1, bd = 1 << 30;
+            for (int i = 1; i < 16; i++) {   /* values 1-15 are the 15 colours */
+                int dr = q[2] - rgb[i][0], dg = q[1] - rgb[i][1], db = q[0] - rgb[i][2], d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+                if (d < bd) bd = d, best = i;
+            }
+            px[y][x] = best;
+        }
+    #undef LE32
+    free(b);
+    ac_set_pattern_pixels(s, set, slot, px);
+}
+
+static void pattern_details(ac_save_t *s, int set, int slot)
+{
+    char t[64];
+    const char *const items[] = { "Title", "Creator", "Creator's town" };
+    for (int pick = 0;;) {
+        pick = ui_menu("Pattern details", items, ac_is_gc(s) ? 1 : 3, pick);
+        if (pick < 0) return;
+        if (pick == 0) pattern_rename(s, set, slot);
+        else if (pick == 1) {
+            ac_get_pattern_creator(s, set, slot, t, sizeof t);
+            if (ui_text("Creator", t, 8)) ac_set_pattern_creator(s, set, slot, t);
+        } else {
+            ac_get_pattern_town(s, set, slot, t, sizeof t);
+            if (ui_text("Creator's town", t, 8)) ac_set_pattern_town(s, set, slot, t);
+        }
+    }
+}
+
+static void pattern_more(ac_save_t *s, int set, int slot)
+{
+    const char *const items[] = { "Title, creator and town", "Palette", "Export to SD (.pat)", "Import a .pat",
+                                  "Make it from a picture (.bmp)", "Copy to another slot" };
+    int pick = ui_menu("Pattern", items, 6, 0);
+    if (pick == 0) pattern_details(s, set, slot);
+    else if (pick == 1) {
+        int v = ac_get_pattern_palette_index(s, set, slot);
+        if (ui_choice("Palette", PALETTE_NAMES, 16, &v)) ac_set_pattern_palette_index(s, set, slot, v);
+    } else if (pick == 2) pattern_export(s, set, slot);
+    else if (pick == 3) pattern_import(s, set, slot);
+    else if (pick == 4) pattern_from_bmp(s, set, slot);
+    else if (pick == 5) {
+        int64_t to = slot + 1;
+        if (!ui_number("Copy pattern", "Copy over which slot of this set?", &to, 1, ac_pattern_set_count(s, set))) return;
+        size_t len, src = ac_pattern_block(s, set, slot, &len), dst = ac_pattern_block(s, set, (int)to - 1, &len);
+        if (dst != src && ac_in_range(s, src, len) && ac_in_range(s, dst, len)) memmove(s->data + dst, s->data + src, len), s->modified = true;
+    }
+}
+
+/* The pattern viewer of the Linux version, with PattView's sets: a page of 8 thumbnails, the chosen one large with
+ * its title, creator and palette. +/- change the set (the players, the villagers, the town, house storage). */
 static void ed_patterns(pctx_t *c)
 {
     ac_save_t *s = c->s;
-    int count = s->prof.pattern_count ? s->prof.pattern_count : 8, cur = 0;
-    if (count > 8) count = 8;
+    int set = c->p, cur = 0, base = -1, lastset = -1;
     static uint8_t px[8][32][32], rgb[8][16][3];
     bool ok[8];
     bool reload = true;
     const int tx = 24, ty = 60, tstep = 76, dx = 196, dy = 60, big = 6, ix = dx + 32 * big + 16;
     for (;;) {
-        if (reload) {
-            for (int i = 0; i < count; i++) {
-                ok[i] = ac_get_pattern_pixels(s, c->p, i, px[i]);
-                pattern_rgb(s, c->p, i, rgb[i]);
+        int count = ac_pattern_set_count(s, set);
+        if (cur >= count) cur = count - 1;
+        if (cur < 0) cur = 0;
+        int page = cur / 8 * 8, shown = count - page < 8 ? count - page : 8;
+        if (reload || page != base || set != lastset) {
+            for (int i = 0; i < shown; i++) {
+                ok[i] = ac_get_pattern_pixels(s, set, page + i, px[i]);
+                pattern_rgb(s, set, page + i, rgb[i]);
             }
-            reload = false;
+            reload = false, base = page, lastset = set;
         }
         u32 k = ui_begin();
-        k |= ui_page("Patterns", "A: Draw  1: Rename  B: Back");
-        for (int i = 0; i < count; i++) {
+        char title[96], sn[48];
+        snprintf(title, sizeof title, "Patterns - %s", ac_pattern_set_name(s, set, sn, sizeof sn));
+        k |= ui_page(title, "A: Draw  1: Rename  2: More  +/-: Set  B: Back");
+        for (int i = 0; i < shown; i++) {
             int x = tx + (i % 2) * tstep, y = ty + (i / 2) * tstep;
             if (ok[i]) draw_pattern((const uint8_t (*)[32])px[i], (const uint8_t (*)[3])rgb[i], x, y, 2);
             else ui_fill(x, y, 64, 64, 34, 34, 34);
-            bool sel = i == cur;
+            bool sel = page + i == cur;
             ui_box(x - 2, y - 2, 68, 68, sel ? 255 : 90, sel ? 216 : 100, sel ? 96 : 130);
             if (sel) ui_box(x - 3, y - 3, 70, 70, 255, 216, 96);
-            if (ui_pointer_in(x, y, 64, 64) && (k & UI_A)) { cur = i; k &= ~UI_A; }
+            if (ui_pointer_in(x, y, 64, 64) && (k & UI_A)) { cur = page + i; k &= ~UI_A; }
         }
+        if (count > 8) ui_label(tx, ty + 4 * tstep, 15, 0x96A2BCFF, "Page %d / %d", page / 8 + 1, (count + 7) / 8);
+        int ci = cur - page;
         ui_fill(dx - 1, dy - 1, 32 * big + 2, 32 * big + 2, 85, 85, 85);
-        if (ok[cur]) draw_pattern((const uint8_t (*)[32])px[cur], (const uint8_t (*)[3])rgb[cur], dx, dy, big);
+        if (ok[ci]) draw_pattern((const uint8_t (*)[32])px[ci], (const uint8_t (*)[3])rgb[ci], dx, dy, big);
         char t[64], cr[64], a[64];
-        ac_get_pattern_title(s, c->p, cur, t, sizeof t);
-        ac_get_pattern_creator(s, c->p, cur, cr, sizeof cr);
-        ui_label(ix, dy, 15, 0x96A2BCFF, "Pattern %d", cur + 1);
+        ac_get_pattern_title(s, set, cur, t, sizeof t);
+        ac_get_pattern_creator(s, set, cur, cr, sizeof cr);
+        ui_label(ix, dy, 15, 0x96A2BCFF, "Pattern %d of %d", cur + 1, count);
         ui_ascii(a, sizeof a, t[0] ? t : "(no title)");
         ui_label(ix, dy + 22, 17, 0xECF0F8FF, "%s", a);
         ui_label(ix, dy + 52, 15, 0x96A2BCFF, "Creator");
-        ui_ascii(a, sizeof a, cr[0] ? cr : "-");
+        if (!ac_is_gc(s)) {
+            char tw[64];
+            ac_get_pattern_town(s, set, cur, tw, sizeof tw);
+            char line[140];
+            snprintf(line, sizeof line, "%s%s%s", cr[0] ? cr : "-", tw[0] ? " of " : "", tw);
+            ui_ascii(a, sizeof a, line);
+        } else ui_ascii(a, sizeof a, cr[0] ? cr : "-");
         ui_label(ix, dy + 72, 17, 0xECF0F8FF, "%s", a);
-        if (ac_is_gc(s)) ui_label(ix, dy + 102, 15, 0x96A2BCFF, "Palette %d", ac_get_pattern_palette_index(s, c->p, cur));
-        else ui_label(ix, dy + 102, 15, 0x96A2BCFF, "Palette");
-        for (int i = 0; i < 16; i++) {
-            int bx = ix + (i % 8) * 24, by = dy + 124 + (i / 8) * 24;
-            ui_fill(bx, by, 20, 20, rgb[cur][i][0], rgb[cur][i][1], rgb[cur][i][2]);
+        ui_label(ix, dy + 102, 15, 0x96A2BCFF, "Palette %d", ac_get_pattern_palette_index(s, set, cur) + 1);
+        for (int i = 1; i < 16; i++) {
+            int bx = ix + ((i - 1) % 8) * 24, by = dy + 124 + ((i - 1) / 8) * 24;
+            ui_fill(bx, by, 20, 20, rgb[ci][i][0], rgb[ci][i][1], rgb[ci][i][2]);
             ui_box(bx - 1, by - 1, 22, 22, 136, 136, 136);
         }
         bool draw = ui_button(dx, dy + 32 * big + 14, 120, 36, "Draw");
         bool ren = ui_button(dx + 132, dy + 32 * big + 14, 120, 36, "Rename");
+        bool more = ui_button(dx + 264, dy + 32 * big + 14, 120, 36, "More...");
         ui_end();
-        if (k & UI_UP) cur = (cur + count - 2) % count;
-        if (k & UI_DOWN) cur = (cur + 2) % count;
-        if (k & (UI_LEFT | UI_RIGHT)) cur ^= 1;
-        if (cur >= count) cur = count - 1;
+        if (k & UI_UP) cur = cur - 2 < 0 ? cur : cur - 2;
+        if (k & UI_DOWN) cur = cur + 2 >= count ? cur : cur + 2;
+        if (k & UI_LEFT) cur = cur > 0 ? cur - 1 : count - 1;
+        if (k & UI_RIGHT) cur = cur + 1 < count ? cur + 1 : 0;
+        int sets = ac_pattern_sets(s);
+        if (k & UI_PLUS) set = (set + 1) % sets, cur = 0;
+        if (k & UI_MINUS) set = (set + sets - 1) % sets, cur = 0;
         if (k & UI_B) return;
-        if (ren || (k & UI_ONE)) pattern_rename(c, cur);
-        else if (draw || ((k & UI_A) && !ui_pointer(NULL, NULL))) { ed_pattern_edit(s, c->p, cur); reload = true; }
+        if (ren || (k & UI_ONE)) { pattern_rename(s, set, cur); reload = true; }
+        else if (more || (k & UI_TWO)) { pattern_more(s, set, cur); reload = true; }
+        else if (draw || ((k & UI_A) && !ui_pointer(NULL, NULL))) { ed_pattern_edit(s, set, cur); reload = true; }
     }
 }
 
@@ -526,7 +654,26 @@ static void ed_acres(pctx_t *c)
 {
     int cur = 0;
     for (;;) {
-        int r = ui_list("Acres", c->s->prof.acre_count, acre_row, c->s, cur, "A: Edit code  B: Back", 0, NULL);
+        u32 key;
+        int r = ui_list("Acres", c->s->prof.acre_count, acre_row, c->s, cur, "A: Edit code  1: Export  2: Import  B: Back",
+                        UI_ONE | UI_TWO, &key);
+        if (key & (UI_ONE | UI_TWO)) {   /* ACToolkit 1.3's acre layout: the acre words as the save holds them */
+            size_t n = (size_t)c->s->prof.acre_count * 2, off = ac_soff(c->s, c->s->prof.acre_data_offset), len;
+            char dir[200], path[300], m[360];
+            if (!ac_in_range(c->s, off, n)) continue;
+            if (key & UI_ONE) {
+                if (!sd_dir(dir, sizeof dir)) { ui_message("Acres", "No SD card or USB drive is mounted."); continue; }
+                snprintf(path, sizeof path, "%s/acre-layout.bin", dir);
+                snprintf(m, sizeof m, write_whole(path, c->s->data + off, n) ? "Written to\n%s" : "Couldn't write %s", path);
+                ui_message("Acres", m);
+            } else if (browse_file("Pick an acre layout (.bin)", path, sizeof path)) {
+                uint8_t *b = read_whole(path, &len);
+                if (b && len == n) memcpy(c->s->data + off, b, n), c->s->modified = true;
+                else ui_message("Acres", "That acre layout is for another game (wrong size).");
+                free(b);
+            }
+            continue;
+        }
         if (r < 0) return;
         cur = r;
         uint32_t v = ac_acre(c->s, r);
@@ -615,12 +762,8 @@ static rgb_t gc_color(int code)
     return (rgb_t){ 100, 180, 240 };
 }
 
-/* ACCF: one 80x80 grid. GC: 5 x 6 acres of 16x16, stored acre after acre. */
-static int tile_index(const ac_save_t *s, int x, int y)
-{
-    if (ac_is_accf(s)) return y * 80 + x;
-    return ((y / 16) * 5 + x / 16) * 256 + (y % 16) * 16 + (x % 16);
-}
+/* both games store the map acre after acre (16x16 tiles, 5 acres a row); ACCF grass has its own order */
+static int tile_index(const ac_save_t *s, int x, int y) { (void)s; return ac_town_tile_index(x, y); }
 
 enum { LAYER_ITEMS, LAYER_GRASS, LAYER_BURIED, LAYERS };
 
@@ -629,7 +772,7 @@ static void tile_draw(const ac_save_t *s, int x, int y, int layer, int ox, int o
     int idx = tile_index(s, x, y), px = ox + x * cell, py = oy + y * cell;
     rgb_t c;
     if (layer == LAYER_GRASS && !ac_is_gc(s)) {
-        int g = ac_get_grass(s, idx);   /* 0 dead (brown) .. 255 full (green), as the Linux grass editor */
+        int g = ac_get_grass(s, ac_grass_index(x, y));   /* 0 dead (brown) .. 255 full (green), as the Linux grass editor */
         c = (rgb_t){ 150 - g * 110 / 255, 100 + g * 100 / 255, 40 };
     } else if (layer == LAYER_BURIED && !ac_is_gc(s)) {
         int acre = ac_is_accf(s) ? (y / 16) * 5 + x / 16 : 0;
@@ -680,7 +823,7 @@ static void ed_townmap(pctx_t *c)
         ui_label(rx, 118, 15, 0xECF0F8FF, "%.24s", item_str(s, code, t, sizeof t));
         bool gl = layer == LAYER_GRASS && !ac_is_gc(s);
         if (gl) {
-            ui_label(rx, 118, 15, 0xECF0F8FF, "Grass %d", ac_get_grass(s, tile_index(s, cx, cy)));
+            ui_label(rx, 118, 15, 0xECF0F8FF, "Grass %d", ac_get_grass(s, ac_grass_index(cx, cy)));
             ui_label(rx, 150, 15, 0x96A2BCFF, "Brush: grass %d", grass);
         } else {
             ui_label(rx, 150, 15, 0x96A2BCFF, "Brush %04X", brush);
@@ -702,7 +845,7 @@ static void ed_townmap(pctx_t *c)
         if (bk || (k & UI_B)) return;
         if ((k & UI_ONE) || bl) { layer = (layer + 1) % LAYERS; if (ac_is_gc(s)) layer = LAYER_ITEMS; }
         if ((k & UI_TWO) || bg) {
-            if (gl) grass = ac_get_grass(s, tile_index(s, cx, cy));
+            if (gl) grass = ac_get_grass(s, ac_grass_index(cx, cy));
             else brush = ac_town_item(s, tile_index(s, cx, cy));
         }
         if ((k & UI_PLUS) || bb) {
@@ -717,7 +860,7 @@ static void ed_townmap(pctx_t *c)
             if (r >= 0)
                 for (int i = 0; i < s->prof.grass_data_size; i++) ac_set_grass(s, i, r ? 0 : 255);
         }
-        if (a && gl) ac_set_grass(s, tile_index(s, cx, cy), grass);
+        if (a && gl) ac_set_grass(s, ac_grass_index(cx, cy), grass);
         else if (a && layer == LAYER_BURIED && !ac_is_gc(s)) {
             if (a_press) ac_toggle_buried(s, cx, cy % 16, ac_is_accf(s) ? (cy / 16) * 5 + cx / 16 : 0);
         } else if (a && layer == LAYER_ITEMS) {
@@ -725,6 +868,75 @@ static void ed_townmap(pctx_t *c)
             if (paint_ok(s, ti, brush)) ac_set_town_item(s, ti, brush);
         }
     }
+}
+
+/* ACToolkit 1.3's town editor tasks and its town layout file */
+static void ed_towntasks(pctx_t *c)
+{
+    static const char *const T[] = { "Remove all items", "Remove trees", "Remove flowers", "Remove rocks",
+                                     "Remove patterns", "Remove weeds", "Revive wilted flowers", "Replenish fruit trees" };
+    for (int pick = 0;;) {
+        pick = ui_menu("Town tasks", T, TASK_COUNT, pick);
+        if (pick < 0) return;
+        char m[96];
+        snprintf(m, sizeof m, "%s on the whole town map?", T[pick]);
+        if (!ui_confirm("Town tasks", m)) continue;
+        snprintf(m, sizeof m, "%d tiles changed.", ac_town_task(c->s, pick));
+        ui_message("Town tasks", m);
+    }
+}
+
+static void ed_townlayout(pctx_t *c)
+{
+    static const char *const M[] = { "Export the town layout to SD", "Import a town layout (.bin)" };
+    int r = ui_menu("Town layout (ACToolkit 1.3 .bin)", M, 2, 0);
+    char dir[200], path[300], m[360];
+    if (r == 0) {
+        uint8_t *b = malloc(AC_TOWN_LAYOUT_SIZE);
+        if (!b) return;
+        if (!sd_dir(dir, sizeof dir)) ui_message("Town layout", "No SD card or USB drive is mounted.");
+        else {
+            snprintf(path, sizeof path, "%s/town-layout.bin", dir);
+            ac_export_town_layout(c->s, b);
+            snprintf(m, sizeof m, write_whole(path, b, AC_TOWN_LAYOUT_SIZE) ? "Written to\n%s" : "Couldn't write %s", path);
+            ui_message("Town layout", m);
+        }
+        free(b);
+    } else if (r == 1) {
+        size_t n;
+        if (!browse_file("Pick a town layout (.bin)", path, sizeof path)) return;
+        uint8_t *b = read_whole(path, &n);
+        if (!b || n != AC_TOWN_LAYOUT_SIZE) ui_message("Town layout", "That isn't a town layout file (20270 bytes).");
+        else if (ui_confirm("Town layout", "Replace the map, grass, buried spots, buildings and signs with this layout?"))
+            ac_import_town_layout(c->s, b);
+        free(b);
+    }
+}
+
+static const char *const FRUIT_GC[] = { "Apple", "Cherry", "Pear", "Peach", "Orange" };
+static const char *const FRUIT_CF[] = { "Apple", "Orange", "Pear", "Peach", "Cherry" };
+static const char *const WEATHER[] = { "None", "Rain", "Snow", "Cherry blossoms", "Fall leaves" };
+static const char *const STATIONS[] = { "Station 1", "Station 2", "Station 3", "Station 4", "Station 5", "Station 6",
+    "Station 7", "Station 8", "Station 9", "Station 10", "Station 11", "Station 12", "Station 13", "Station 14", "Station 15" };
+static void sh_fruit(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%s", (ac_is_gc(c->s) ? FRUIT_GC : FRUIT_CF)[ac_get_native_fruit(c->s)]); }
+static void ed_fruit(pctx_t *c)
+{
+    int v = ac_get_native_fruit(c->s);
+    if (ui_choice("Native fruit", ac_is_gc(c->s) ? FRUIT_GC : FRUIT_CF, 5, &v)) ac_set_native_fruit(c->s, v);
+}
+static void sh_weather(pctx_t *c, char *o, size_t n) { int v = ac_get_weather(c->s); snprintf(o, n, "%s", v >= 0 && v <= 4 ? WEATHER[v] : "?"); }
+static void ed_weather(pctx_t *c)
+{
+    int v = ac_get_weather(c->s);
+    if (v < 0 || v > 4) v = 0;
+    if (ui_choice("Weather", WEATHER, 5, &v)) ac_set_weather(c->s, v);
+}
+static void sh_station(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_train_station(c->s) + 1); }
+static void ed_station(pctx_t *c)
+{
+    int v = ac_get_train_station(c->s);
+    if (v < 0 || v > 14) v = 0;
+    if (ui_choice("Train station", STATIONS, 15, &v)) ac_set_train_station(c->s, v);
 }
 
 static void sh_shoplevel(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_nook_style(c->s)); }
@@ -735,9 +947,12 @@ static const field_t TOWN_FIELDS[] = {
     { "Island name", sh_island, ed_island, has_island },
     { "Nook's store style", sh_nook, ed_nook, only_accf },
     { "Nook's shop level", sh_shoplevel, ed_shoplevel, only_gc },
+    { "Native fruit", sh_fruit, ed_fruit, NULL }, { "Weather", sh_weather, ed_weather, only_gc },
+    { "Train station", sh_station, ed_station, only_gc },
     { "Grass style", sh_grass, ed_grass, NULL }, { "Gate style", sh_gate, ed_gate, only_accf },
     { "Donations", sh_don, ed_don, only_accf }, { "Clear sold-out flags", NULL, ed_soldout, only_accf },
-    { "Town map", NULL, ed_townmap, NULL }, { "Acres", NULL, ed_acres, NULL },
+    { "Town map", NULL, ed_townmap, NULL }, { "Town tasks", NULL, ed_towntasks, only_accf },
+    { "Town layout file", NULL, ed_townlayout, only_accf }, { "Acres", NULL, ed_acres, NULL },
     { "Buildings", NULL, ed_buildings, only_accf }, { "Signs", NULL, ed_signs, only_accf },
 };
 
@@ -821,10 +1036,20 @@ static void vill_row(int i, char *out, size_t n, void *ctx)
     snprintf(out, n, "Slot %2d  %04X  %s", i + 1, id, ac_npc_name(s, id, t, sizeof t));
 }
 
+/* pack.bin: a 32-byte header, then 408-byte entries in id order, each starting with its id. 12 ids (280, 297, ...)
+ * have no entry, so an entry's place is not its id: look it up. */
 static const uint8_t *pack_entry(const uint8_t *pack, size_t len, int id)
 {
-    size_t off = 32 + (size_t)id * 408;
-    return pack && off + 408 <= len ? pack + off : NULL;
+    if (!pack || len < 32) return NULL;
+    int lo = 0, hi = (int)((len - 32) / 408) - 1;
+    while (lo <= hi) {
+        int m = (lo + hi) / 2;
+        const uint8_t *e = pack + 32 + (size_t)m * 408;
+        int eid = e[0] << 8 | e[1];
+        if (eid == id) return e;
+        if (eid < id) lo = m + 1; else hi = m - 1;
+    }
+    return NULL;
 }
 
 static void edit_item_field(ac_save_t *s, int slot, int field, const char *title)

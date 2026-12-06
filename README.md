@@ -14,9 +14,15 @@ to C and the Wii's controllers, with save reading from [GodModeWii](https://gith
 Everything the Linux version edits, on a controller:
 
 * **Player**: name, town name (every copy in the save), wallet, bank, debt / HRA points, face, hair, skin, hat, emotions,
-  pockets, drawers, catalog (and K.K. songs on GC), a pattern viewer (all 8 slots with title, creator and palette) and a 32x32 pixel editor, mail viewer, encyclopedia
+  pockets, drawers, catalog (and K.K. songs on GC), mail viewer, encyclopedia
+* **Patterns**: every pattern PattView 3 edits on City Folk (each player's 8, the villagers', the town's 8 and each player's
+  64 in house storage; the players' own on GC): viewer, 32x32 pixel editor, palette (the games' 16 fixed palettes, from
+  ACSE), title / creator / creator's town, `.pat` import and export (PattView's file), a pattern from a 24/32-bit `.bmp`,
+  copy to another slot
 * **Town**: town map (colour map of the 80x80 ACCF grid or the GC's 5x6 acres, with item, grass-wear and buried layers and a
-  paint brush), acres, 35 buildings and 100 signs, Nook's style / shop level, grass and gate style, island name, donations
+  paint brush), acres, 35 buildings and 100 signs, Nook's style / shop level, grass and gate style, island name, donations,
+  native fruit (and the GC weather and train station, from ACSE); ACToolkit 1.3's town tasks (remove items / trees /
+  flowers / rocks / patterns / weeds, revive flowers, replenish fruit) and its town and acre layout files
 * **Shops and storage**: lost & found, recycle bin, Nook's store
 * **Houses**: every room of every house
 * **Villagers**: 10 / 15 / 16 slots, 210 + 244 ACCF and 311 + 33 GC villagers, catchphrase, personality, outfit, room;
@@ -55,7 +61,9 @@ At start-up it checks GitHub for a newer release (B skips); **A** installs it ov
 
 The game's `pack.bin` (`Npc/Normal/Setup`, 454 villagers: vanilla and Deluxe) is built into the app, so replacing a City Folk
 villager copies the name, species, catchphrase, outfit and personality by itself, along with that villager's model data (`data/models.bin.z`, from `Npc/Normal/Setup/<id>.bin`, rebuilt by
-`tools/gen_models.py`; its checksum is redone on the way, which the Deluxe models need). A `pack.bin` at `ACToolkit/pack.bin` on the
+`tools/gen_models.py`; its checksum is redone on the way). The Deluxe models were rebuilt by `tools/fix_deluxe_models.py`
+in the game's own layout (Palettes before Textures, version 3 sections) with their own textures and palettes. Deluxe
+villager ids skip 12 unused numbers (280, 297, ...), so pack.bin entries are found by the id they hold, not by position. A `pack.bin` at `ACToolkit/pack.bin` on the
 SD card or USB drive (or in its root) replaces the built-in one at start-up; `tools/gen_pack.py` rebuilds `data/pack.bin.z`. Both are
 built in zlib-compressed and unpacked the first time they're needed.
 
@@ -80,8 +88,10 @@ from a checkout of the Linux version's Python databases (English names, ASCII on
 
 ## Credits and license
 
-[ACToolkit (Linux)](https://github.com/imcynic/actoolkit-linux) by imcynic (MIT), itself from the original ACToolkit Delphi
-source, with GC data from the [Animal Crossing decompilation](https://github.com/practice-1/ac-decomp), Nika (GC items and
+[ACToolkit (Linux)](https://github.com/imcynic/actoolkit-linux) by imcynic (MIT), itself from the original
+[ACToolkit 1.3](https://github.com/mattgj/actoolkit) Delphi source (town tasks, town and acre layout files, the town map
+layout), [ACSE](https://github.com/Cuyler36/ACSE) by Cuyler36 (MIT: pattern palettes, native fruit, weather, train
+station), PattView 3 by Vash (where City Folk keeps its patterns), with GC data from the [Animal Crossing decompilation](https://github.com/practice-1/ac-decomp), Nika (GC items and
 NPCs) and FinalHaunt (Deluxe mod references). `source/aes.*`, `sha1.*`, `md5.*`, the data.bin layout and the memory-card
 code come from [GodModeWii](https://github.com/quatric/GodModeWii), which is GPL-3.0, so this project is too.
 `libs/` bundles libwiiinput (controllers, keyboard, mouse; AGPL-3.0), libwiiosk (on-screen keyboard; zlib) and libwiiupdate
