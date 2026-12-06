@@ -21,7 +21,10 @@ static ac_save_t g_save;
 static src_t g_src;
 static int g_chn;
 static mc_save_t g_mc;
-static uint8_t *g_pack;
+extern const uint8_t ac_pack_bin[];
+extern const size_t ac_pack_bin_len;
+static const uint8_t *g_pack;   /* the built-in pack.bin, or one read from the drive (heap, g_pack_heap) */
+static bool g_pack_heap;
 static size_t g_packlen;
 static uint8_t *g_orig;   /* the save exactly as it was opened, for backups */
 static size_t g_origlen;
@@ -121,8 +124,9 @@ static bool pack_set(const char *path, bool show)
     size_t len;
     uint8_t *b = read_whole(path, &len);
     if (!b || len < 32 + 408) { free(b); if (show) ui_message("pack.bin", "That doesn't look like an NPC pack.bin."); return false; }
-    free(g_pack);
+    if (g_pack_heap) free((void *)g_pack);
     g_pack = b;
+    g_pack_heap = true;
     g_packlen = len;
     if (show) {
         char m[120];
@@ -132,18 +136,21 @@ static bool pack_set(const char *path, bool show)
     return true;
 }
 
-/* pack.bin is looked for on the SD card / USB drive without being asked: ACToolkit/pack.bin, then the drive's root */
+/* The game's villager data is built in; a pack.bin on the SD card / USB drive (ACToolkit/pack.bin, then the drive's
+ * root) replaces it, for modded villager sets. */
 static bool pack_auto(void)
 {
     char dir[200], path[260];
-    if (g_pack) return true;
+    if (g_pack_heap) return true;
     if (sd_dir(dir, sizeof dir)) {
         snprintf(path, sizeof path, "%s/pack.bin", dir);
         if (pack_set(path, false)) return true;
     }
     static const char *const roots[] = { "sd:/pack.bin", "usb:/pack.bin", "sd:/apps/actoolkit-wii/pack.bin", "sd:/Npc/Normal/Setup/pack.bin" };
     for (unsigned i = 0; i < sizeof roots / sizeof *roots; i++) if (pack_set(roots[i], false)) return true;
-    return false;
+    g_pack = ac_pack_bin;
+    g_packlen = ac_pack_bin_len;
+    return true;
 }
 
 static void load_pack(void)
@@ -156,10 +163,7 @@ static void load_pack(void)
 /* For the villager editor: the loaded pack.bin, found on the drive or picked now. */
 bool pack_ask(const uint8_t **pack, size_t *len)
 {
-    if (!g_pack && !pack_auto()) {
-        if (!ui_confirm("Villager data", "A villager's name, looks and catchphrase come from the game's pack.bin, which isn't loaded. Pick it now?")) return false;
-        load_pack();
-    }
+    if (!g_pack) pack_auto();
     *pack = g_pack;
     *len = g_packlen;
     return g_pack != NULL;
@@ -415,7 +419,7 @@ int main(int argc, char **argv)
                "Point at the screen and press A, or use the D-pad. B goes back. The buttons along the bottom show what the other Wii Remote buttons do.");
     for (;;) {
         static const char *const nofile[] = { "Open a save from SD / USB", "Open City Folk from the Wii NAND", "Open from a GameCube memory card",
-                                              "Load pack.bin (villager data)", "Restore a backup", "Quit" };
+                                              "Load a different pack.bin (villager data)", "Restore a backup", "Quit" };
         static const char *const loaded[] = { "Player", "Town", "Shops and storage", "Houses", "Villagers", "Stalk market", "Collections (museum, encyclopedia)",
                                               "Downloadable content", "Tools", "Save", "Save as...", "Back up the original save", "Restore a backup", "What changed", "Open another save", "Quit" };
         char title[160];

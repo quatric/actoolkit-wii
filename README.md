@@ -53,9 +53,9 @@ At start-up it checks GitHub for a newer release (B skips); **A** installs it ov
 
 ## Villager data
 
-Replacing a City Folk villager only sticks when the game's `pack.bin` (from `Npc/Normal/Setup`) is available: the name,
-species, catchphrase, outfit and personality come from it. Put it at `ACToolkit/pack.bin` on the SD card or USB drive (or in the
-drive's root) and it is loaded at start-up; otherwise the editor asks for it when you replace a villager.
+The game's `pack.bin` (`Npc/Normal/Setup`, 454 villagers: vanilla and Deluxe) is built into the app, so replacing a City Folk
+villager copies the name, species, catchphrase, outfit and personality by itself. A `pack.bin` at `ACToolkit/pack.bin` on the
+SD card or USB drive (or in its root) replaces the built-in one at start-up; `tools/gen_pack.py` rebuilds `source/data_pack.c`.
 
 ## Building
 
