@@ -38,9 +38,8 @@ Everything the Linux version edits, on a controller:
 * **Stalk market**, **museum**, **DLC** (256 BITM slots: import, create, clone, clear; **-** puts any of
   the 94 official DLC items, or all of them, into the slot Nintendo sent each to: the 91 WiiConnect24 items plus the never
   sent blue and yellow Pikmin and red headgear, from ACCF-DLC-Preservation, `tools/dlc_items/`, `tools/gen_dlc_items.py`).
-  The same menu has the 23 fan-made ("hacked") items EZ_DLC_Install 2 by DsPet carried (light sabres, guitar axes,
-  masks, hats...; several share a slot, one at a time), gives the save's DLC items to a player (empty pocket slots
-  only), and checks for DLC items lying in pockets, hats, dressers, the town or houses with no DLC slot behind them,
+  The same menu gives the save's DLC items to a player (empty pocket slots only, from EZ_DLC_Install 2 by DsPet) and
+  checks for DLC items lying in pockets, hats, dressers, the town or houses with no DLC slot behind them,
   which crash the game; saving runs that check too.
   These items are named by their real codes everywhere (a DLC item's code is 0x9000 + 4 * its id, so the sporty wall is
   0xA130) and listed in the item picker under "special"
@@ -113,7 +112,7 @@ from a checkout of the Linux version's Python databases (English names, ASCII on
 [ACToolkit (Linux)](https://github.com/imcynic/actoolkit-linux) by imcynic (MIT), itself from the original
 [ACToolkit 1.3](https://github.com/mattgj/actoolkit) Delphi source (town tasks, town and acre layout files, the town map
 layout), [ACSE](https://github.com/Cuyler36/ACSE) by Cuyler36 (MIT: pattern palettes, native fruit, weather, train
-station, islands), PattView 3 by Vash (where City Folk keeps its patterns), NPC_Tool 0.4b and EZ_DLC_Install 2 by DsPet (City Folk villager fields; DLC slots, pockets and the DLC check, with fan items by DsPet, conanac and marioANDluigi95), SunakazeKun and the ACCF-DLC-Preservation contributors (the official designs and DLC items), with GC data from the [Animal Crossing decompilation](https://github.com/practice-1/ac-decomp), Nika (GC items and
+station, islands), PattView 3 by Vash (where City Folk keeps its patterns), NPC_Tool 0.4b and EZ_DLC_Install 2 by DsPet (City Folk villager fields; DLC slots, pockets and the DLC check), SunakazeKun and the ACCF-DLC-Preservation contributors (the official designs and DLC items), with GC data from the [Animal Crossing decompilation](https://github.com/practice-1/ac-decomp), Nika (GC items and
 NPCs) and FinalHaunt (Deluxe mod references). `source/aes.*`, `sha1.*`, `md5.*`, the data.bin layout and the memory-card
 code come from [GodModeWii](https://github.com/quatric/GodModeWii), which is GPL-3.0, so this project is too.
 `libs/` bundles libwiiinput (controllers, keyboard, mouse; AGPL-3.0), libwiiosk (on-screen keyboard; zlib) and libwiiupdate
