@@ -1,0 +1,275 @@
+#ifndef SAVE_H
+#define SAVE_H
+/* The save handler: a port of save_handler.py and game_profiles.py from ACToolkit (Linux).
+ * Every multi-byte value is big-endian, as in the files, and the save is edited in place in RAM.
+ * Strings in and out are UTF-8; the games' own encodings are translated on the way. */
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef enum { GT_GC_VANILLA, GT_GC_DELUXE, GT_GC_EPLUS, GT_WII_ACCF, GT_WII_ACCF_DELUXE } game_type_t;
+typedef enum { CT_RAW, CT_GCI, CT_GCS, CT_GC_RAW } container_t;
+typedef enum { ENC_UTF16_BE, ENC_GC, ENC_EPLUS } string_enc_t;
+
+typedef struct {
+    game_type_t game_type;
+    const char *display_name;
+    int save_payload_size;
+    string_enc_t string_encoding;
+    bool crc32;                 /* ACCF: CRC32 regions; else GC 16-bit sum */
+    bool is_duplicated;
+    int empty_item;
+    int save_data_start;
+    int checksum_offset;
+    int player_start, player_stride, player_count;
+    int p_name, p_name_max, p_town_name, p_wallet, p_bank, p_debt, p_pockets, p_pockets_count;
+    int p_face, p_hair, p_hair_color, p_tan, p_hat, p_shirt, p_held_item, p_emotions, p_emotion_count, p_catalog;
+    int town_name_offset, town_id_offset, donation_offset;
+    int town_data_offset, town_data_size, town_grid_width, town_grid_height, town_item_count;
+    int acre_data_offset, acre_count, acre_x_count, acre_y_count;
+    int grass_data_offset, grass_data_size, grass_type_offset, buried_data_offset, buried_data_size;
+    int nook_style_offset, nook_items_offset, nook_item_count, nook_item_stride;
+    int gate_style_offset, building_base, building_count, sign_base, sign_count;
+    int house_start, house_stride, house_count, room_count, room_stride;
+    int villager_start, villager_stride, villager_count;
+    int v_exists, v_id, v_personality, v_catchphrase, v_catchphrase_max, v_shirt;
+    int v_carpet, v_wallpaper, v_umbrella, v_furniture, v_kk_song, v_id2;
+    int stalk_base, stalk_buy_offset, stalk_sell_offset, stalk_sell_count, stalk_pattern_offset, stalk_pattern_max;
+    int museum_base;
+    bool has_museum;
+    int pattern_base, pattern_stride, pattern_count, pat_pixels, pat_pixels_size, pat_palette;
+    int pat_title, pat_title_size, pat_creator, pat_creator_size;
+    int letter_base, letter_stride, letter_count;
+    bool has_letters;
+    int drawers_base, drawers_per_player_stride, drawers_count;
+    bool drawers_is_global;
+    int lost_found_offset, lost_found_count, recycle_offset, recycle_count;
+    bool has_dlc;
+    int island_offset, island_name_offset, island_name_max;
+    bool has_island, has_emotions, has_catalog, has_points;
+} ac_profile_t;
+
+typedef struct {
+    uint8_t *data;
+    size_t len;
+    bool modified;
+    char path[256];
+    game_type_t game_type;
+    container_t container;
+    ac_profile_t prof;
+    int save_start;
+} ac_save_t;
+
+#define ACCF_SAVE_SIZE 0x40F340
+#define ACCF_PLAYERS 4
+#define DLC_SLOT_COUNT 256
+#define DLC_SLOT_SIZE 0x2000
+
+/* ---- lifecycle ---- */
+void ac_init(ac_save_t *s);
+void ac_free(ac_save_t *s);
+/* Takes ownership of buf (malloc'd). False when the size / header isn't a known save. */
+bool ac_load(ac_save_t *s, uint8_t *buf, size_t len, const char *path);
+bool ac_open(ac_save_t *s, const char *path);
+void ac_prepare(ac_save_t *s);                    /* checksums, and the second copy of a GC save */
+bool ac_save(ac_save_t *s, const char *path);     /* path NULL: the file it came from */
+bool ac_detect(const uint8_t *d, size_t n, game_type_t *gt, container_t *ct, int *start);
+void ac_profile_for(game_type_t gt, ac_profile_t *out);
+
+static inline bool ac_is_gc(const ac_save_t *s) { return s->game_type <= GT_GC_EPLUS; }
+static inline bool ac_is_eplus(const ac_save_t *s) { return s->game_type == GT_GC_EPLUS; }
+static inline bool ac_is_accf(const ac_save_t *s) { return s->game_type >= GT_WII_ACCF; }
+
+/* ---- bytes (out of range: reads give 0, writes are ignored) ---- */
+uint8_t ac_u8(const ac_save_t *s, size_t off);
+uint16_t ac_u16(const ac_save_t *s, size_t off);
+uint32_t ac_u32(const ac_save_t *s, size_t off);
+void ac_w8(ac_save_t *s, size_t off, uint32_t v);
+void ac_w16(ac_save_t *s, size_t off, uint32_t v);
+void ac_w32(ac_save_t *s, size_t off, uint32_t v);
+bool ac_in_range(const ac_save_t *s, size_t off, size_t n);
+static inline size_t ac_soff(const ac_save_t *s, int rel) { return (size_t)(s->save_start + rel); }
+
+/* ---- strings ---- */
+void ac_read_gc_string(const ac_save_t *s, size_t off, int max, char *out, size_t outsz);
+void ac_write_gc_string(ac_save_t *s, size_t off, const char *text, int max);
+void ac_read_string(const ac_save_t *s, size_t off, int max, char *out, size_t outsz);
+void ac_write_string(ac_save_t *s, size_t off, const char *text, int max);
+void ac_read_utf16(const ac_save_t *s, size_t off, int bytes, char *out, size_t outsz);
+void ac_write_utf16(ac_save_t *s, size_t off, const char *text, int max_chars, int bytes);
+/* True when the loaded game can write `ch` (a codepoint) in its text encoding. */
+bool ac_can_encode(const ac_save_t *s, uint32_t cp);
+
+/* ---- checksums ---- */
+void ac_update_all_crc(ac_save_t *s);
+/* Writes a line per mismatch into out; returns how many. */
+int ac_check_all_crc(ac_save_t *s, char *out, size_t outsz);
+uint32_t ac_crc_a(ac_save_t *s, int player, bool write);
+uint32_t ac_crc_b(ac_save_t *s, bool write);
+uint32_t ac_crc_c(ac_save_t *s, bool write);
+uint32_t ac_crc_d(ac_save_t *s, bool write);
+uint32_t ac_crc_dlc(ac_save_t *s, bool write);
+
+/* ---- player ---- */
+size_t ac_player_offset(const ac_save_t *s, int p);
+bool ac_player_exists(ac_save_t *s, int p);
+uint32_t ac_get_wallet(const ac_save_t *s, int p);
+void ac_set_wallet(ac_save_t *s, int p, uint32_t v);
+uint32_t ac_get_bank(const ac_save_t *s, int p);
+void ac_set_bank(ac_save_t *s, int p, uint32_t v);
+uint32_t ac_get_debt(const ac_save_t *s, int p);
+void ac_set_debt(ac_save_t *s, int p, uint32_t v);
+uint32_t ac_get_points(const ac_save_t *s, int p);
+void ac_set_points(ac_save_t *s, int p, uint32_t v);
+void ac_get_player_name(const ac_save_t *s, int p, char *out, size_t n);
+void ac_get_town_name(const ac_save_t *s, int p, char *out, size_t n);
+void ac_set_town_name(ac_save_t *s, const char *name, int p);
+int ac_get_town_id(const ac_save_t *s, int p);
+void ac_get_island_name(const ac_save_t *s, char *out, size_t n);
+void ac_set_island_name(ac_save_t *s, const char *name);
+int ac_get_special_byte(const ac_save_t *s, int p);
+uint32_t ac_get_donation(const ac_save_t *s);
+void ac_set_donation(ac_save_t *s, uint32_t v);
+int ac_update_town_name(ac_save_t *s, int p, const char *name);
+int ac_update_player_name(ac_save_t *s, int p, const char *name);
+
+/* appearance */
+int ac_get_face(const ac_save_t *s, int p);
+void ac_set_face(ac_save_t *s, int p, int v);
+int ac_get_hair(const ac_save_t *s, int p);
+void ac_set_hair(ac_save_t *s, int p, int v);
+int ac_get_hair_color(const ac_save_t *s, int p);
+void ac_set_hair_color(ac_save_t *s, int p, int v);
+int ac_get_tan(const ac_save_t *s, int p);
+void ac_set_tan(ac_save_t *s, int p, int v);
+int ac_get_hat(const ac_save_t *s, int p);
+void ac_set_hat(ac_save_t *s, int p, int v);
+void ac_get_emotions(const ac_save_t *s, int p, int out[4]);
+void ac_set_emotions(ac_save_t *s, int p, const int e[4]);
+
+/* ---- town ---- */
+int ac_get_nook_style(const ac_save_t *s);
+void ac_set_nook_style(ac_save_t *s, int v);
+int ac_get_grass_style(const ac_save_t *s);
+void ac_set_grass_style(ac_save_t *s, int v);
+int ac_get_gate_style(const ac_save_t *s);
+void ac_set_gate_style(ac_save_t *s, int v);
+void ac_clear_sold_out_flags(ac_save_t *s);
+uint16_t ac_town_item(const ac_save_t *s, int idx);
+void ac_set_town_item(ac_save_t *s, int idx, uint32_t v);
+uint16_t ac_acre(const ac_save_t *s, int idx);
+void ac_set_acre(ac_save_t *s, int idx, uint32_t v);
+int ac_get_grass(const ac_save_t *s, int idx);
+void ac_set_grass(ac_save_t *s, int idx, int v);
+#define AC_BUILDING_COUNT 35
+#define AC_SIGN_COUNT 100
+extern const char *const ac_building_names[AC_BUILDING_COUNT];
+void ac_get_building(const ac_save_t *s, int id, int *x, int *y);
+void ac_set_building(ac_save_t *s, int id, int x, int y);
+void ac_get_sign(const ac_save_t *s, int id, int *x, int *y);
+void ac_set_sign(ac_save_t *s, int id, int x, int y);
+bool ac_is_buried(const ac_save_t *s, int col, int row, int acre);
+void ac_toggle_buried(ac_save_t *s, int col, int row, int acre);
+
+/* ---- inventory ---- 0xFFF1 (ACCF) or 0 (GC) is empty */
+int ac_get_pockets(const ac_save_t *s, int p, uint16_t *out);
+void ac_set_pockets(ac_save_t *s, int p, const uint16_t *items, int n);
+int ac_get_drawers(const ac_save_t *s, int p, uint16_t *out);       /* 160 */
+void ac_set_drawers(ac_save_t *s, int p, const uint16_t *items, int n);
+int ac_get_lost_found(const ac_save_t *s, uint16_t *out);
+void ac_set_lost_found(ac_save_t *s, const uint16_t *items, int n);
+int ac_get_recycle_bin(const ac_save_t *s, uint16_t *out);          /* 12 */
+void ac_set_recycle_bin(ac_save_t *s, const uint16_t *items, int n);
+int ac_get_nook_items(const ac_save_t *s, uint16_t *out);
+void ac_set_nook_items(ac_save_t *s, const uint16_t *items, int n);
+
+/* ---- houses ---- */
+int ac_house_room_size(const ac_save_t *s);                 /* items per room grid */
+int ac_get_house_room(const ac_save_t *s, int house, int room, uint16_t *out);
+void ac_set_house_room(ac_save_t *s, int house, int room, const uint16_t *items, int n);
+
+/* ---- catalog ---- */
+int ac_catalog_total(const ac_save_t *s, int p, int range_start, int range_end);
+void ac_fill_catalog(ac_save_t *s, int p, int range_start, int range_end);
+void ac_fill_gc_catalog(ac_save_t *s, int p);
+void ac_fill_gc_music(ac_save_t *s, int p);
+int ac_gc_catalog_total(const ac_save_t *s, int p);
+typedef struct { const char *name; int start, end; } catalog_range_t;
+extern const catalog_range_t ac_catalog_ranges[];
+extern const int ac_catalog_range_count;
+
+/* ---- villagers ---- */
+int ac_villager_count(const ac_save_t *s);
+bool ac_slot_occupied(const ac_save_t *s, int slot);
+int ac_get_resident_id(const ac_save_t *s, int slot);       /* 0xFFFF: empty */
+void ac_set_resident_id(ac_save_t *s, int slot, int npc_id);
+bool ac_write_villager_template(ac_save_t *s, int slot, int npc_id, const uint8_t *pack_entry, size_t n);
+int ac_get_villager_personality(const ac_save_t *s, int slot);
+void ac_set_villager_personality(ac_save_t *s, int slot, int v);
+void ac_get_villager_catchphrase(const ac_save_t *s, int slot, char *out, size_t n);
+void ac_set_villager_catchphrase(ac_save_t *s, int slot, const char *text);
+/* field: 0 shirt 1 umbrella 2 wallpaper 3 carpet 4 kk_song; -1 when this game has none */
+int ac_get_villager_item(const ac_save_t *s, int slot, int field);
+void ac_set_villager_item(ac_save_t *s, int slot, int field, int v);
+int ac_get_villager_furniture(const ac_save_t *s, int slot, uint16_t out[11]);
+void ac_set_villager_furniture(ac_save_t *s, int slot, const uint16_t items[11]);
+bool ac_supports_villager_room(const ac_save_t *s);
+
+/* ---- stalk market ---- */
+uint32_t ac_get_turnip_buy(const ac_save_t *s);
+void ac_set_turnip_buy(ac_save_t *s, uint32_t v);
+int ac_get_turnip_sell(const ac_save_t *s, uint32_t *out);  /* stalk_sell_count prices */
+void ac_set_turnip_sell(ac_save_t *s, const uint32_t *prices, int n);
+int ac_get_turnip_pattern(const ac_save_t *s);
+bool ac_set_turnip_pattern(ac_save_t *s, int v);
+
+/* ---- museum (ACCF) ---- values are 0 none, 1-4 the donating player */
+enum { MUSEUM_FOSSIL, MUSEUM_FISH, MUSEUM_INSECT, MUSEUM_ART, MUSEUM_KINDS };
+int ac_museum_slots(int kind);
+int ac_get_museum(const ac_save_t *s, int kind, uint8_t *out);
+void ac_set_museum(ac_save_t *s, int kind, const uint8_t *vals, int n);
+void ac_fill_museum(ac_save_t *s, int player);
+void ac_clear_museum(ac_save_t *s);
+int ac_get_encyclopedia_insects(const ac_save_t *s, int p, bool *out);  /* 64 */
+int ac_get_encyclopedia_fish(const ac_save_t *s, int p, bool *out);     /* 68 */
+void ac_fill_encyclopedia(ac_save_t *s, int p);
+
+/* ---- patterns ---- */
+void ac_get_pattern_title(const ac_save_t *s, int p, int slot, char *out, size_t n);
+void ac_set_pattern_title(ac_save_t *s, int p, int slot, const char *title);
+void ac_get_pattern_creator(const ac_save_t *s, int p, int slot, char *out, size_t n);
+int ac_get_pattern_palette_rgb(const ac_save_t *s, int p, int slot, uint8_t rgb[16][3]);   /* ACCF: 16, GC: 0 */
+int ac_get_pattern_palette_index(const ac_save_t *s, int p, int slot);
+bool ac_get_pattern_pixels(const ac_save_t *s, int p, int slot, uint8_t px[32][32]);
+bool ac_set_pattern_pixels(ac_save_t *s, int p, int slot, const uint8_t px[32][32]);
+
+/* ---- letters (ACCF, read only) ---- */
+int ac_get_letter_item(const ac_save_t *s, int p, int slot);
+void ac_get_letter_header(const ac_save_t *s, int p, int slot, char *out, size_t n);
+void ac_get_letter_body(const ac_save_t *s, int p, int slot, char *out, size_t n);
+void ac_get_letter_sender(const ac_save_t *s, int p, int slot, char *out, size_t n);
+bool ac_letter_empty(const ac_save_t *s, int p, int slot);
+int ac_letter_count(const ac_save_t *s, int p);
+
+/* ---- DLC (ACCF) ---- */
+extern const char *const ac_dlc_langs[10];
+bool ac_dlc_valid(const ac_save_t *s, int slot);
+int ac_dlc_count(const ac_save_t *s);
+int ac_dlc_base_id(const ac_save_t *s, int slot);
+int ac_dlc_item_code(const ac_save_t *s, int slot);
+uint32_t ac_dlc_price(const ac_save_t *s, int slot);
+void ac_set_dlc_price(ac_save_t *s, int slot, uint32_t v);
+void ac_dlc_name(const ac_save_t *s, int slot, int lang, char *out, size_t n);
+void ac_set_dlc_name(ac_save_t *s, int slot, int lang, const char *name);
+int ac_dlc_class_index(const ac_save_t *s, int slot);
+int ac_dlc_drop_model(const ac_save_t *s, int slot);
+void ac_clear_dlc_slot(ac_save_t *s, int slot);
+bool ac_write_dlc_slot(ac_save_t *s, int slot, const uint8_t *bitm, size_t n);
+bool ac_import_dlc(ac_save_t *s, int slot, const uint8_t *raw, size_t n);
+int ac_find_empty_dlc_slot(const ac_save_t *s);
+int ac_patch_catalog_for_dlc(ac_save_t *s, int p);
+bool ac_clone_dlc_slot(ac_save_t *s, int src, int dst);
+bool ac_create_dlc_entry(ac_save_t *s, int slot, const char *name, int base_id, uint32_t price, int class_idx,
+                         int sub_id, int drop_model, int template_slot);
+
+#endif

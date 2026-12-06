@@ -1,0 +1,241 @@
+/* ACToolkit for the Wii: an Animal Crossing save editor (ACCF, Animal Crossing, Doubutsu no Mori e+).
+ * A port of ACToolkit (Linux) by imcynic; save reading from GodModeWii. */
+#include <ogc/system.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "editors.h"
+#include "files.h"
+#include "mcard.h"
+#include "save.h"
+#include "ui.h"
+
+#define VERSION "2.0.0"
+
+typedef enum { SRC_NONE, SRC_FILE, SRC_NAND, SRC_CARD, SRC_DATABIN } src_t;
+
+static ac_save_t g_save;
+static src_t g_src;
+static int g_chn;
+static mc_save_t g_mc;
+static uint8_t *g_pack;
+static size_t g_packlen;
+
+static void unload(void)
+{
+    ac_free(&g_save);
+    g_src = SRC_NONE;
+}
+
+static bool opened(ac_save_t *s, src_t src)
+{
+    unload();
+    g_save = *s;
+    g_src = src;
+    char b[400], crc[400];
+    int bad = ac_check_all_crc(&g_save, crc, sizeof crc);
+    snprintf(b, sizeof b, "%s\n%s", g_save.prof.display_name, bad ? "Some checksums don't match (they're fixed when you save):\n" : "All checksums are valid.");
+    if (bad) strncat(b, crc, sizeof b - strlen(b) - 1);
+    ui_message("Opened", b);
+    return true;
+}
+
+static void open_file(void)
+{
+    char path[320], err[120];
+    ac_save_t s;
+    ac_init(&s);
+    if (!browse_file("Open a save (.dat .gci .gcs .bin .sav, or a Wii data.bin)", path, sizeof path)) return;
+    ui_busy("Reading the save...");
+    if (!load_any(&s, path, err, sizeof err)) { ui_message("Can't open", err); return; }
+    bool databin = s.path[0] == 0;
+    opened(&s, databin ? SRC_DATABIN : SRC_FILE);
+    if (databin) ui_message("From a data.bin", "This was a Wii save backup. The Wii only accepts a data.bin signed by the console, so this copy can be saved as a plain file (Save as...), not back into the data.bin.");
+}
+
+static void open_nand(void)
+{
+    char paths[4][64], err[120];
+    int n = nand_find_accf(paths);
+    if (!n) { ui_message("NAND", "No Animal Crossing: City Folk save was found on the Wii's NAND (or the NAND can't be read with this IOS)."); return; }
+    static const char *const names[4] = { "ACCF save", "ACCF save", "ACCF save", "ACCF save" };
+    const char *m[4];
+    char l[4][100];
+    for (int i = 0; i < n; i++) { snprintf(l[i], sizeof l[i], "%s  %s", names[i], paths[i]); m[i] = l[i]; }
+    int r = n == 1 ? 0 : ui_menu("Which save?", m, n, 0);
+    if (r < 0) return;
+    char full[80];
+    snprintf(full, sizeof full, NAND_PREFIX "%s", paths[r]);
+    ac_save_t s;
+    ac_init(&s);
+    ui_busy("Reading the save from the NAND...");
+    if (!load_any(&s, full, err, sizeof err)) { ui_message("Can't open", err); return; }
+    opened(&s, SRC_NAND);
+}
+
+static void card_row(int i, char *out, size_t n, void *ctx) { snprintf(out, n, "%-36.36s %s %uKB", ((mc_save_t *)ctx)[i].name, ((mc_save_t *)ctx)[i].game, (unsigned)(((mc_save_t *)ctx)[i].len / 1024)); }
+
+static void open_card(void)
+{
+    static const char *const slots[] = { "Memory Card Slot A", "Memory Card Slot B" };
+    int chn = ui_menu("Memory card", slots, 2, 0);
+    if (chn < 0) return;
+    static mc_save_t list[MC_MAX];
+    char note[80];
+    ui_busy("Reading the memory card...");
+    int n = mc_scan(chn, list, MC_MAX, note, sizeof note);
+    if (n <= 0) { ui_message("Memory card", n < 0 ? note : "There's no Animal Crossing save on this card."); return; }
+    int r = ui_list("Animal Crossing saves on the card", n, card_row, list, 0, "A: Open  B: Back", 0, NULL);
+    if (r < 0) return;
+    size_t len;
+    uint8_t *img = mc_read_gci(chn, &list[r], &len);
+    if (!img) { ui_message("Memory card", "Couldn't read that save."); return; }
+    ac_save_t s;
+    ac_init(&s);
+    if (!ac_load(&s, img, len, "")) { free(img); ui_message("Memory card", "That isn't a save this editor knows (unexpected size)."); return; }
+    g_chn = chn;
+    g_mc = list[r];
+    opened(&s, SRC_CARD);
+}
+
+static void load_pack(void)
+{
+    char path[320];
+    if (!browse_file("Pick pack.bin (Npc/Normal/Setup)", path, sizeof path)) return;
+    size_t len;
+    uint8_t *b = read_whole(path, &len);
+    if (!b || len < 32 + 408) { free(b); ui_message("pack.bin", "That doesn't look like an NPC pack.bin."); return; }
+    free(g_pack);
+    g_pack = b;
+    g_packlen = len;
+    char m[100];
+    snprintf(m, sizeof m, "Loaded %u villagers. Replacing a villager now copies their names, catchphrases and outfit.", (unsigned)((len - 32) / 408));
+    ui_message("pack.bin", m);
+}
+
+static void stamp(char *out, size_t n)
+{
+    time_t t = time(NULL);
+    struct tm *tm = localtime(&t);
+    strftime(out, n, "%Y%m%d-%H%M%S", tm);
+}
+
+static bool save_nand(void)
+{
+    char dir[200], bk[300], stampb[32];
+    int err, e2;
+    size_t olen;
+    /* back the NAND save up to the SD card first */
+    uint8_t *old = nand_read(g_save.path + strlen(NAND_PREFIX), &olen, &e2);
+    if (!old) { ui_message("Save", "Can't reach the save on the NAND, nothing was written."); return false; }
+    if (sd_dir(dir, sizeof dir)) {
+        stamp(stampb, sizeof stampb);
+        snprintf(bk, sizeof bk, "%s/RVFOREST-%s.bak", dir, stampb);
+        write_whole(bk, old, olen);
+    } else if (!ui_confirm("No backup", "There's no SD card or USB drive to back the old save up to. Write anyway?")) { free(old); return false; }
+    free(old);
+    ac_prepare(&g_save);
+    if (!nand_write(g_save.path + strlen(NAND_PREFIX), g_save.data, g_save.len, &err)) {
+        char m[200];
+        snprintf(m, sizeof m, "Writing to the NAND failed (error %d). %sUse Save as... to put it on the SD card instead.", err,
+                 err == -102 ? "This IOS doesn't let the app write to the save folder. " : "");
+        ui_message("Save", m);
+        return false;
+    }
+    g_save.modified = false;
+    return true;
+}
+
+static bool save_card(void)
+{
+    const char *err = "";
+    ac_prepare(&g_save);
+    if (!mc_write_gci(g_chn, &g_mc, g_save.data, g_save.len, &err)) { ui_message("Save", err); return false; }
+    g_save.modified = false;
+    return true;
+}
+
+static void save_as(void)
+{
+    char dir[200], name[40], path[260];
+    if (!sd_dir(dir, sizeof dir)) { ui_message("Save as", "No SD card or USB drive is mounted."); return; }
+    snprintf(name, sizeof name, "%s", ac_is_accf(&g_save) ? "RVFOREST.DAT" : g_save.container == CT_GC_RAW ? "save.bin" : "save.gci");
+    if (!ui_text("File name (saved in ACToolkit/)", name, 30) || !name[0]) return;
+    snprintf(path, sizeof path, "%s/%s", dir, name);
+    if (ac_save(&g_save, path)) {
+        char m[300];
+        snprintf(m, sizeof m, "Saved to\n%s", path);
+        ui_message("Save as", m);
+    } else ui_message("Save as", "Couldn't write the file.");
+}
+
+static void do_save(void)
+{
+    bool ok = false;
+    switch (g_src) {
+    case SRC_NAND: ok = save_nand(); break;
+    case SRC_CARD: ok = save_card(); break;
+    case SRC_FILE: ok = ac_save(&g_save, NULL); if (!ok) ui_message("Save", "Couldn't write the file."); break;
+    default: save_as(); return;
+    }
+    if (ok) ui_message("Save", "Saved. Checksums updated.");
+}
+
+static void quit_app(void)
+{
+    if (g_src != SRC_NONE && g_save.modified && !ui_confirm("Unsaved changes", "Quit without saving?")) return;
+    mc_shutdown();
+    ui_shutdown();
+    exit(0);
+}
+
+int main(void)
+{
+    ui_init();
+    files_init();
+    ui_message("ACToolkit for Wii " VERSION,
+               "Animal Crossing save editor for City Folk, Animal Crossing (GameCube), AC Deluxe and Doubutsu no Mori e+.\n\n"
+               "A port of ACToolkit (Linux). Save reading by GodModeWii.\n\n"
+               "Controls: D-pad move, A select, B back, +/-/1/2 as shown at the bottom. Hold the Wii Remote sideways.\n"
+               "Always keep a backup of your saves.");
+    for (;;) {
+        static const char *const nofile[] = { "Open a save from SD / USB", "Open City Folk from the Wii NAND", "Open from a GameCube memory card",
+                                              "Load pack.bin (villager data)", "Quit" };
+        static const char *const loaded[] = { "Player", "Town", "Shops and storage", "Houses", "Villagers", "Stalk market", "Collections (museum, encyclopedia)",
+                                              "Downloadable content", "Tools", "Save", "Save as...", "Open another save", "Quit" };
+        char title[160];
+        if (g_src == SRC_NONE) {
+            int r = ui_menu("ACToolkit for Wii", nofile, 5, 0);
+            if (r == 0) open_file();
+            else if (r == 1) open_nand();
+            else if (r == 2) open_card();
+            else if (r == 3) load_pack();
+            else if (r == 4 || r == -1) quit_app();
+            continue;
+        }
+        snprintf(title, sizeof title, "%s%s", g_save.prof.display_name, g_save.modified ? "  *modified*" : "");
+        static int cur;
+        int r = ui_menu(title, loaded, 13, cur);
+        if (r >= 0) cur = r;
+        switch (r) {
+        case 0: ed_player(&g_save); break;
+        case 1: ed_town(&g_save); break;
+        case 2: ed_storage(&g_save); break;
+        case 3: ed_houses(&g_save); break;
+        case 4: ed_villagers(&g_save, g_pack, g_packlen); break;
+        case 5: ed_stalk(&g_save); break;
+        case 6: ed_collections(&g_save); break;
+        case 7: ed_dlc(&g_save); break;
+        case 8: ed_tools(&g_save); break;
+        case 9: do_save(); break;
+        case 10: save_as(); break;
+        case 11:
+            if (!g_save.modified || ui_confirm("Unsaved changes", "Close this save without saving?")) unload();
+            break;
+        case 12:
+        case -1: quit_app(); break;
+        }
+    }
+}

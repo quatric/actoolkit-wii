@@ -1,0 +1,25 @@
+name: build
+on: [push, pull_request]
+jobs:
+  wii:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitppc:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install libogc2
+        run: dkp-pacman -Syu --noconfirm libogc2 || true
+      - name: Build
+        run: |
+          export DEVKITPRO=/opt/devkitpro DEVKITPPC=/opt/devkitpro/devkitPPC
+          make
+      - name: Host tests
+        run: make host-test
+      - name: Package
+        run: |
+          mkdir -p dist/apps/actoolkit-wii
+          cp actoolkit-wii.dol dist/apps/actoolkit-wii/boot.dol
+          printf '<app version="1"><name>ACToolkit Wii</name><coder>quatric</coder><short_description>Animal Crossing save editor</short_description></app>' > dist/apps/actoolkit-wii/meta.xml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: actoolkit-wii
+          path: dist

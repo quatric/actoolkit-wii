@@ -1,0 +1,67 @@
+/* Host-side checks of the save handler: cc -Wall -Isource tests/host_test.c source/save.c source/profiles.c source/data_chars.c -o /tmp/ht */
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "save.h"
+
+static ac_save_t *mk(size_t len, const char *id, size_t idoff)
+{
+    static ac_save_t s;
+    uint8_t *b = calloc(1, len);
+    if (id) memcpy(b + idoff, id, 4);
+    ac_init(&s);
+    assert(ac_load(&s, b, len, "x"));
+    return &s;
+}
+
+int main(void)
+{
+    char buf[128];
+    /* ACCF */
+    ac_save_t *s = mk(0x40F340, NULL, 0);
+    assert(ac_is_accf(s));
+    ac_set_wallet(s, 0, 12345);
+    assert(ac_get_wallet(s, 0) == 12345);
+    ac_set_wallet(s, 0, 999999);
+    assert(ac_get_wallet(s, 0) == 99999);
+    ac_write_string(s, ac_player_offset(s, 1) + s->prof.p_name, "Tom", 8);
+    ac_get_player_name(s, 1, buf, sizeof buf);
+    assert(!strcmp(buf, "Tom"));
+    ac_update_all_crc(s);
+    assert(ac_check_all_crc(s, buf, sizeof buf) == 0);
+    ac_set_wallet(s, 2, 5);
+    assert(ac_check_all_crc(s, buf, sizeof buf) >= 1);
+    uint8_t px[32][32], px2[32][32];
+    for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) px[y][x] = (x * 7 + y * 3) & 15;
+    assert(ac_set_pattern_pixels(s, 0, 3, px) && ac_get_pattern_pixels(s, 0, 3, px2) && !memcmp(px, px2, sizeof px));
+    ac_create_dlc_entry(s, 5, "Thing", 0x123, 50, 1, 0, 16, -1);
+    assert(ac_dlc_valid(s, 5) && ac_dlc_item_code(s, 5) == 0x123 * 4 + 0x9000);
+    ac_dlc_name(s, 5, 1, buf, sizeof buf);
+    assert(!strcmp(buf, "Thing"));
+    ac_fill_museum(s, 1);
+    uint8_t m[64];
+    assert(ac_get_museum(s, MUSEUM_FISH, m) == 64 && m[0] == 2);
+    ac_set_resident_id(s, 3, 7);
+    assert(ac_get_resident_id(s, 3) == 7);
+    ac_set_resident_id(s, 3, 0xFFFF);
+    assert(ac_get_resident_id(s, 3) == 0xFFFF);
+    /* GC */
+    s = mk(0x72040, "GAFE", 0);
+    assert(ac_is_gc(s) && s->save_start == 0x26040);
+    ac_write_string(s, ac_player_offset(s, 0) + s->prof.p_name, "Nook", 8);
+    ac_get_player_name(s, 0, buf, sizeof buf);
+    assert(!strcmp(buf, "Nook") && ac_player_exists(s, 0));
+    ac_set_turnip_pattern(s, 2);
+    assert(ac_get_turnip_pattern(s) == 2 && !ac_set_turnip_pattern(s, 3));
+    ac_update_all_crc(s);
+    assert(ac_check_all_crc(s, buf, sizeof buf) == 0);
+    /* e+ */
+    s = mk(0x72040, "GAEJ", 0);
+    assert(ac_is_eplus(s) && s->save_start == 0x10040);
+    ac_write_string(s, ac_player_offset(s, 0) + s->prof.p_name, "ゆうき", 6);
+    ac_get_player_name(s, 0, buf, sizeof buf);
+    assert(!strcmp(buf, "ゆうき"));
+    puts("host tests ok");
+    return 0;
+}

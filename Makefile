@@ -1,0 +1,55 @@
+.SUFFIXES:
+ifeq ($(strip $(DEVKITPPC)),)
+$(error "Please set DEVKITPPC in your environment. export DEVKITPPC=<path to>devkitPPC")
+endif
+
+include $(DEVKITPRO)/libogc2/wii_rules
+
+TARGET   := actoolkit-wii
+BUILD    := build
+SOURCES  := source
+INCLUDES := source
+
+CFLAGS   = -g -O2 -Wall $(MACHDEP) $(INCLUDE)
+CXXFLAGS = $(CFLAGS)
+LDFLAGS  = -g $(MACHDEP) -Wl,-Map,$(notdir $@).map
+LIBS     := -lfat -lwiiuse -lbte -logc -lm
+LIBDIRS  :=
+
+ifneq ($(BUILD),$(notdir $(CURDIR)))
+
+export OUTPUT   := $(CURDIR)/$(TARGET)
+export VPATH    := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
+export DEPSDIR  := $(CURDIR)/$(BUILD)
+export LD       := $(CC)
+
+CFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
+export OFILES   := $(CFILES:.c=.o)
+export INCLUDE  := $(foreach dir,$(INCLUDES),-iquote $(CURDIR)/$(dir)) \
+                   $(foreach dir,$(LIBDIRS),-I$(dir)/include) \
+                   -I$(LIBOGC_INC) -I$(PORTLIBS_PATH)/ppc/include
+export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib) -L$(LIBOGC_LIB) -L$(PORTLIBS_PATH)/ppc/lib
+
+.PHONY: $(BUILD) clean host-test
+
+$(BUILD):
+	@[ -d $@ ] || mkdir -p $@
+	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
+
+clean:
+	@rm -fr $(BUILD) $(OUTPUT).elf $(OUTPUT).dol
+
+# Host-side checks of the save handler (no Wii needed)
+host-test:
+	cc -Wall -Isource tests/host_test.c source/save.c source/profiles.c source/data_chars.c -o /tmp/actoolkit-host-test && /tmp/actoolkit-host-test
+
+else
+
+DEPENDS := $(OFILES:.o=.d)
+
+$(OUTPUT).dol: $(OUTPUT).elf
+$(OUTPUT).elf: $(OFILES)
+
+-include $(DEPENDS)
+
+endif
