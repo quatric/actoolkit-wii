@@ -482,14 +482,13 @@ void ac_get_town_name(const ac_save_t *s, int p, char *out, size_t n)
 
 void ac_set_town_name(ac_save_t *s, const char *name, int p)
 {
-    (void)p;
     if (!name || !*name) return;
     int max = s->prof.p_name_max;
     if (ac_is_gc(s) && s->prof.town_name_offset) {
         ac_write_string(s, ac_soff(s, s->prof.town_name_offset), name, max);
     }
     for (int i = 0; i < s->prof.player_count; i++)
-        if (ac_player_exists(s, i)) ac_write_string(s, ac_player_offset(s, i) + s->prof.p_town_name, name, max);
+        if (i == p || ac_player_exists(s, i)) ac_write_string(s, ac_player_offset(s, i) + s->prof.p_town_name, name, max);
 }
 
 int ac_get_town_id(const ac_save_t *s, int p)

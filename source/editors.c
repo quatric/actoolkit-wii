@@ -110,12 +110,15 @@ static void ed_name(pctx_t *c)
     ac_get_player_name(c->s, c->p, old, sizeof old);
     snprintf(nw, sizeof nw, "%s", old);
     if (!ui_text("Player name", nw, c->s->prof.p_name_max)) return;
-    if (ac_is_accf(c->s)) {
-        int n = ac_update_player_name(c->s, c->p, nw);   /* every copy of the name in the save */
+    int n = 0;
+    if (ac_is_accf(c->s)) n = ac_update_player_name(c->s, c->p, nw);   /* the other copies of the name in the save, found by the old one */
+    ac_write_string(c->s, ac_player_offset(c->s, c->p) + c->s->prof.p_name, nw, c->s->prof.p_name_max);   /* the player's own field */
+    c->s->modified = true;
+    if (n) {
         char m[80];
-        snprintf(m, sizeof m, "Changed %d copies of the name.", n);
+        snprintf(m, sizeof m, "Name changed (and %d other copies in the save).", n);
         ui_message("Player name", m);
-    } else ac_write_string(c->s, ac_player_offset(c->s, c->p) + c->s->prof.p_name, nw, c->s->prof.p_name_max);
+    }
 }
 static void sh_town(pctx_t *c, char *o, size_t n) { ac_get_town_name(c->s, c->p, o, n); }
 static void ed_townname(pctx_t *c)
@@ -123,12 +126,15 @@ static void ed_townname(pctx_t *c)
     char nw[64];
     ac_get_town_name(c->s, c->p, nw, sizeof nw);
     if (!ui_text("Town name", nw, c->s->prof.p_name_max)) return;
-    if (ac_is_accf(c->s)) {
-        int n = ac_update_town_name(c->s, c->p, nw);
+    int n = 0;
+    if (ac_is_accf(c->s)) n = ac_update_town_name(c->s, c->p, nw);   /* the other copies, found by the old name */
+    ac_set_town_name(c->s, nw, c->p);   /* every player's own town name field */
+    c->s->modified = true;
+    if (n) {
         char m[80];
-        snprintf(m, sizeof m, "Changed %d copies of the town name.", n);
+        snprintf(m, sizeof m, "Town name changed (and %d other copies in the save).", n);
         ui_message("Town name", m);
-    } else ac_set_town_name(c->s, nw, c->p);
+    }
 }
 static void sh_wallet(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%u", (unsigned)ac_get_wallet(c->s, c->p)); }
 static void ed_wallet(pctx_t *c) { uint32_t v = ac_get_wallet(c->s, c->p); if (ask_u32("Wallet", "Bells on hand", &v, 99999)) ac_set_wallet(c->s, c->p, v); }

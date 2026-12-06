@@ -28,6 +28,9 @@ int main(void)
     ac_write_string(s, ac_player_offset(s, 1) + s->prof.p_name, "Tom", 8);
     ac_get_player_name(s, 1, buf, sizeof buf);
     assert(!strcmp(buf, "Tom"));
+    ac_set_town_name(s, "Nook", 0);   /* the town name reaches the edited player even if the save looks empty */
+    ac_get_town_name(s, 0, buf, sizeof buf);
+    assert(!strcmp(buf, "Nook"));
     ac_update_all_crc(s);
     assert(ac_check_all_crc(s, buf, sizeof buf) == 0);
     ac_set_wallet(s, 2, 5);
