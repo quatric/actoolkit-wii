@@ -10,6 +10,7 @@
 #include "files.h"
 #include "mcard.h"
 #include "save.h"
+#include "items.h"
 #include "ui.h"
 #include <wiiupdate.h>
 
@@ -260,8 +261,21 @@ static bool save_card(void)
     return true;
 }
 
+/* DLC items with no DLC slot crash the game where they lie: say where before writing (EZ_DLC_Install's check) */
+static bool dlc_guard(void)
+{
+    static char rep[700];
+    int n = ac_dlc_orphans(&g_save, rep, sizeof rep);
+    if (!n) return true;
+    char m[900];
+    snprintf(m, sizeof m, "%d DLC item(s) are in the save with no DLC slot holding them; the game will likely crash or "
+             "freeze when it meets them. Add the item in DLC (-) or remove it.\n\n%.600s\nSave anyway?", n, rep);
+    return ui_confirm("DLC check", m);
+}
+
 static void save_as(void)
 {
+    if (!dlc_guard()) return;
     char dir[200], name[40], path[260];
     if (!sd_dir(dir, sizeof dir)) { ui_message("Save as", "No SD card or USB drive is mounted."); return; }
     snprintf(name, sizeof name, "%s", ac_is_accf(&g_save) ? "RVFOREST.DAT" : g_save.container == CT_GC_RAW ? "save.bin" : "save.gci");
@@ -285,6 +299,7 @@ static void save_as(void)
 static void do_save(void)
 {
     bool ok = false;
+    if (g_src != SRC_NONE && g_src != SRC_DATABIN && !dlc_guard()) return;   /* the others go through save_as */
     switch (g_src) {
     case SRC_NAND: ok = save_nand(); break;
     case SRC_CARD:

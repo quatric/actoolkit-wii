@@ -314,6 +314,8 @@ bool ac_dlc_valid(const ac_save_t *s, int slot);
 int ac_dlc_count(const ac_save_t *s);
 int ac_dlc_base_id(const ac_save_t *s, int slot);
 int ac_dlc_item_code(const ac_save_t *s, int slot);
+int ac_dlc_slot_for_code(const ac_save_t *s, int code);   /* the DLC slot holding this item, or -1 */
+int ac_give_dlc_to_pockets(ac_save_t *s, int p);          /* into empty pocket slots; returns how many */
 uint32_t ac_dlc_price(const ac_save_t *s, int slot);
 void ac_set_dlc_price(ac_save_t *s, int slot, uint32_t v);
 void ac_dlc_name(const ac_save_t *s, int slot, int lang, char *out, size_t n);

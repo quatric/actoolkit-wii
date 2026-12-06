@@ -19,7 +19,7 @@ jobs:
         run: |
           mkdir -p dist/apps/actoolkit-wii
           cp actoolkit-wii.dol dist/apps/actoolkit-wii/boot.dol
-          printf '<app version="1"><name>ACToolkit Wii</name><coder>quatric</coder><short_description>Animal Crossing save editor</short_description></app>' > dist/apps/actoolkit-wii/meta.xml
+          cp hbc/meta.xml hbc/icon.png dist/apps/actoolkit-wii/
       - uses: actions/upload-artifact@v4
         with:
           name: actoolkit-wii

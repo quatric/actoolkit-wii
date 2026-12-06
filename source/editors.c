@@ -1441,12 +1441,15 @@ static void dlc_edit(ac_save_t *s, int slot)
     }
 }
 
-/* The 94 official items (91 sent over WiiConnect24, 3 never sent), each into the slot Nintendo used for it */
+/* The 94 official items (91 sent over WiiConnect24, 3 never sent), each into the slot Nintendo used for it, and the
+ * fan-made ones EZ_DLC_Install carried (several share a slot: one of them at a time) */
+typedef struct { ac_save_t *s; int first, count; bool all_row; } odlc_t;
 static void odlc_row(int i, char *out, size_t n, void *ctx)
 {
-    ac_save_t *s = ctx;
-    if (i == 0) { snprintf(out, n, "All of them (into free official slots)"); return; }
-    const official_dlc_item_t *d = &official_dlc_items[i - 1];
+    odlc_t *c = ctx;
+    ac_save_t *s = c->s;
+    if (c->all_row && i == 0) { snprintf(out, n, "All of them (into free official slots)"); return; }
+    const official_dlc_item_t *d = &official_dlc_items[c->first + i - c->all_row];
     bool here = ac_dlc_valid(s, d->slot) && ac_dlc_item_code(s, d->slot) == d->code;
     snprintf(out, n, "%-22s %04X  slot %3d%s", d->name, d->code, d->slot, here ? "  (in the save)" : ac_dlc_valid(s, d->slot) ? "  (slot used)" : "");
 }
@@ -1465,19 +1468,64 @@ static bool odlc_put(ac_save_t *s, int i, bool ask)
     }
     return ac_import_dlc(s, slot, b, 0x2000);
 }
-static void dlc_official(ac_save_t *s)
+static void dlc_official(ac_save_t *s, bool fan)
 {
-    static int cur;
-    int r = ui_list("Official DLC items", official_dlc_item_count + 1, odlc_row, s, cur, "A: Put in the save  B: Back", 0, NULL);
+    static int cur[2];
+    odlc_t c = { s, fan ? official_dlc_item_count : 0, fan ? fan_dlc_item_count : official_dlc_item_count, !fan };
+    int r = ui_list(fan ? "Fan-made DLC items (EZ_DLC_Install)" : "Official DLC items", c.count + c.all_row, odlc_row, &c, cur[fan],
+                    "A: Put in the save  B: Back", 0, NULL);
     if (r < 0) return;
-    cur = r;
-    char m[96];
-    if (r == 0) {
+    cur[fan] = r;
+    char m[300];
+    if (c.all_row && r == 0) {
         int n = 0;
         for (int i = 0; i < official_dlc_item_count; i++) n += odlc_put(s, i, false);
         snprintf(m, sizeof m, "%d of %d official items are in the save now.", n, official_dlc_item_count);
-    } else snprintf(m, sizeof m, odlc_put(s, r - 1, true) ? "Added. +: Catalog marks it for the players." : "Not added (no free slot, or it couldn't be unpacked).");
-    ui_message("Official DLC items", m);
+    } else {
+        int i = c.first + r - c.all_row;
+        const char *note = official_dlc_items[i].note;
+        if (note && !ui_confirm(official_dlc_items[i].name, note)) return;
+        snprintf(m, sizeof m, odlc_put(s, i, true) ? "Added. +: Catalog marks it for the players." : "Not added (no free slot, or it couldn't be unpacked).");
+    }
+    ui_message(fan ? "Fan-made DLC items" : "Official DLC items", m);
+}
+
+static bool pick_player(ac_save_t *s, int *p)
+{
+    char nm[4][48];
+    const char *m[4];
+    int idx[4], n = 0;
+    for (int i = 0; i < 4; i++) {
+        if (!ac_player_exists(s, i)) continue;
+        char t[32];
+        ac_get_player_name(s, i, t, sizeof t);
+        snprintf(nm[n], sizeof nm[n], "Player %d: %s", i + 1, t);
+        m[n] = nm[n], idx[n++] = i;
+    }
+    if (!n) { ui_message("Players", "This save has no players yet."); return false; }
+    int r = ui_menu("Which player?", m, n, 0);
+    if (r < 0) return false;
+    *p = idx[r];
+    return true;
+}
+
+static void dlc_more(ac_save_t *s)
+{
+    static const char *const m[] = { "Official items (Nintendo)...", "Fan-made items (EZ_DLC_Install)...",
+                                     "Give the DLC items to a player (empty pocket slots)", "Check for DLC items that would crash the game" };
+    int r = ui_menu("DLC", m, 4, 0);
+    if (r == 0 || r == 1) dlc_official(s, r == 1);
+    else if (r == 2) {
+        int p = 0;
+        if (!pick_player(s, &p)) return;
+        char t[96];
+        snprintf(t, sizeof t, "%d DLC item(s) put into the pockets.", ac_give_dlc_to_pockets(s, p));
+        ui_message("DLC", t);
+    } else if (r == 3) {
+        static char rep[1400];
+        int n = ac_dlc_orphans(s, rep, sizeof rep);
+        ui_message("DLC check", n ? rep : "Every DLC item in the save has its DLC slot.");
+    }
 }
 
 void ed_dlc(ac_save_t *s)
@@ -1487,11 +1535,11 @@ void ed_dlc(ac_save_t *s)
     for (;;) {
         u32 key;
         char hint[100];
-        snprintf(hint, sizeof hint, "A:Edit 1:Import 2:New -:Official +:Catalog (%d used)", ac_dlc_count(s));
+        snprintf(hint, sizeof hint, "A:Edit 1:Import 2:New -:More +:Catalog (%d used)", ac_dlc_count(s));
         int r = ui_list("Downloadable content", DLC_SLOT_COUNT, dlc_row, s, cur, hint, UI_ONE | UI_TWO | UI_PLUS | UI_MINUS, &key);
         if (r < 0) return;
         cur = r;
-        if (key & UI_MINUS) dlc_official(s);
+        if (key & UI_MINUS) dlc_more(s);
         else if (key & UI_ONE) {
             char path[320];
             if (!browse_file("Pick a DLC .bin", path, sizeof path)) continue;

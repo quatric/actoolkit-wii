@@ -1637,6 +1637,35 @@ bool ac_write_dlc_slot(ac_save_t *s, int slot, const uint8_t *bitm, size_t n)
     return true;
 }
 
+int ac_dlc_slot_for_code(const ac_save_t *s, int code)
+{
+    for (int i = 0; i < DLC_SLOT_COUNT; i++)
+        if (ac_dlc_valid(s, i) && ac_dlc_item_code(s, i) == (code & ~3)) return i;
+    return -1;
+}
+
+/* EZ_DLC_Install's "put the DLC items into your pockets", but only into empty pocket slots and skipping items the
+ * player already carries (it overwrote the first pockets) */
+int ac_give_dlc_to_pockets(ac_save_t *s, int p)
+{
+    uint16_t pk[32];
+    int n = ac_get_pockets(s, p, pk), added = 0;
+    for (int slot = 0; slot < DLC_SLOT_COUNT; slot++) {
+        if (!ac_dlc_valid(s, slot)) continue;
+        int code = ac_dlc_item_code(s, slot), free_at = -1;
+        bool have = false;
+        for (int i = 0; i < n; i++) {
+            if (pk[i] == code) have = true;
+            if (free_at < 0 && pk[i] == s->prof.empty_item) free_at = i;
+        }
+        if (have) continue;
+        if (free_at < 0) break;
+        pk[free_at] = code, added++;
+    }
+    if (added) ac_set_pockets(s, p, pk, n);
+    return added;
+}
+
 bool ac_import_dlc(ac_save_t *s, int slot, const uint8_t *raw, size_t n)
 {
     if (n < 0x18C || memcmp(raw, "BITM", 4)) return false;

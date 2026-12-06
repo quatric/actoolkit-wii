@@ -36,6 +36,64 @@ static const official_dlc_item_t *find_dlc(int code)
     return NULL;
 }
 
+static const official_dlc_item_t *find_any_dlc(int code)
+{
+    for (int i = 0; i < official_dlc_item_count + fan_dlc_item_count; i++)
+        if (official_dlc_items[i].code == (code & ~3)) return &official_dlc_items[i];
+    return NULL;
+}
+
+/* Is this a DLC item's code? The known items, and the blocks of 16 codes EZ_DLC_Install treats as DLC */
+static bool dlc_code(int code)
+{
+    static const uint16_t blocks[][2] = { { 0xAEB0, 0xAEEC }, { 0xAD70, 0xADAC }, { 0xC840, 0xC87C }, { 0xCFA0, 0xCFDC }, { 0xCA00, 0xCA7C } };
+    code &= 0xFFFC;
+    for (unsigned i = 0; i < sizeof blocks / sizeof *blocks; i++) if (code >= blocks[i][0] && code <= blocks[i][1]) return true;
+    return find_any_dlc(code) != NULL;
+}
+
+/* EZ_DLC_Install's check before saving: a DLC item lying around (pockets, hat, dresser, town, house, Nook's, lost and
+ * found, recycling) with no DLC slot that holds it makes the game crash or freeze when it meets it */
+int ac_dlc_orphans(const ac_save_t *s, char *out, size_t n)
+{
+    if (!s->prof.has_dlc) return 0;
+    static uint16_t buf[6400];
+    size_t o = 0;
+    int found = 0;
+    if (n) out[0] = 0;
+#define CHECK(where, k) for (int i_ = 0; i_ < (k); i_++) \
+        if (buf[i_] != s->prof.empty_item && dlc_code(buf[i_]) && ac_dlc_slot_for_code(s, buf[i_]) < 0) { \
+            found++; \
+            if (o + 40 < n) o += snprintf(out + o, n - o, "%04X in %s\n", buf[i_], where); \
+        }
+    char w[48];
+    for (int p = 0; p < 4; p++) {
+        if (!ac_player_exists((ac_save_t *)s, p)) continue;
+        int k = ac_get_pockets(s, p, buf);
+        snprintf(w, sizeof w, "player %d's pockets", p + 1);
+        CHECK(w, k);
+        buf[0] = ac_get_hat(s, p);
+        snprintf(w, sizeof w, "player %d's hat", p + 1);
+        CHECK(w, 1);
+        k = ac_get_drawers(s, p, buf);
+        snprintf(w, sizeof w, "player %d's dresser", p + 1);
+        CHECK(w, k);
+    }
+    for (int i = 0; i < s->prof.town_item_count && i < 6400; i++) buf[i] = ac_town_item(s, i);
+    CHECK("the town", s->prof.town_item_count < 6400 ? s->prof.town_item_count : 6400);
+    for (int h = 0; h < s->prof.house_count; h++)
+        for (int r = 0; r < s->prof.room_count; r++) {
+            int k = ac_get_house_room(s, h, r, buf);
+            snprintf(w, sizeof w, "house %d, room %d", h + 1, r + 1);
+            CHECK(w, k);
+        }
+    { int k = ac_get_lost_found(s, buf); CHECK("lost and found", k); }
+    { int k = ac_get_recycle_bin(s, buf); CHECK("the recycle bin", k); }
+    { int k = ac_get_nook_items(s, buf); CHECK("Nook's store", k); }
+#undef CHECK
+    return found;
+}
+
 const char *ac_item_name(const ac_save_t *s, int code, char *tmp, size_t n)
 {
     if (ac_is_gc(s)) {
@@ -44,8 +102,14 @@ const char *ac_item_name(const ac_save_t *s, int code, char *tmp, size_t n)
     } else {
         const item_name_t *a = find_accf(code);
         if (a) return a->name;
+        int slot = dlc_code(code) ? ac_dlc_slot_for_code(s, code) : -1;   /* this save's own item first */
+        if (slot >= 0) {
+            ac_dlc_name(s, slot, 1, tmp, n);
+            if (tmp[0]) return tmp;
+        }
         const official_dlc_item_t *d = find_dlc(code);
         if (d) return d->name;
+        if ((d = find_any_dlc(code))) return d->name;
     }
     snprintf(tmp, n, "(unknown 0x%04X)", code & 0xFFFF);
     return tmp;

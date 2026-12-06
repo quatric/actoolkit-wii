@@ -68,6 +68,14 @@ int main(void)
         fclose(f);
         assert(!ac_dlc_valid(s, 0) && ac_import_dlc(s, 0, b, sizeof b));
         assert(ac_dlc_valid(s, 0) && ac_dlc_item_code(s, 0) == 0xA130 && ac_find_empty_dlc_slot(s) == 1);
+        assert(ac_dlc_slot_for_code(s, 0xA132) == 0 && ac_dlc_slot_for_code(s, 0xA134) == -1);
+        /* given to a player: only into an empty pocket, and not twice */
+        uint16_t pk[15];
+        for (int i = 0; i < 15; i++) pk[i] = i == 3 ? 0xFFF1 : 0x2000 + i;
+        ac_set_pockets(s, 0, pk, 15);
+        assert(ac_give_dlc_to_pockets(s, 0) == 1 && ac_give_dlc_to_pockets(s, 0) == 0);
+        ac_get_pockets(s, 0, pk);
+        assert(pk[3] == 0xA130 && pk[2] == 0x2002);
         ac_clear_dlc_slot(s, 0);
     }
     assert(ac_is_accf(s));
