@@ -33,6 +33,8 @@ game does. The C save handler is checked byte for byte against the Python origin
 * **Memory card**: written back over the save on the card.
 * **Backups**: "Back up the original save" in the menu copies the save as it was opened to `ACToolkit/backup-<date>.<ext>`.
   The first Save of an SD / USB file or a memory-card save does that automatically.
+* **Restore a backup** (on both menus): pick a file from `ACToolkit/` and write it back to the NAND or over a save on a
+  memory card (the save it replaces is backed up first), or open it in the editor and use Save as....
 * **Wii NAND (City Folk)**: the old save is copied to `ACToolkit/RVFOREST-<date>.bak` first, then written. This needs an IOS
   that lets the app write to the save folder (the same thing GodModeWii needs); when it doesn't, use "Save as..." and restore
   the file with GodModeWii or a save manager.

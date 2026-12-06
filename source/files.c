@@ -114,7 +114,7 @@ static bool read_dir(const char *path, dirlist_t *l)
     return l->e != NULL;
 }
 
-bool browse_file(const char *title, char *out, size_t n)
+bool browse_file_at(const char *title, const char *start, char *out, size_t n)
 {
     char path[320] = "";
     int rootsel[NROOTS], nr = 0;
@@ -123,6 +123,7 @@ bool browse_file(const char *title, char *out, size_t n)
     if (!nr) { ui_message("No drive", "No SD card or USB drive was found (FAT formatted)."); return false; }
     bool at_roots = nr > 1;
     if (!at_roots) snprintf(path, sizeof path, "%s", ROOTS[rootsel[0]]);
+    if (start && start[0]) { snprintf(path, sizeof path, "%s", start); at_roots = false; }
     for (;;) {
         if (at_roots) {
             const char *names[NROOTS];
@@ -159,6 +160,8 @@ bool browse_file(const char *title, char *out, size_t n)
         return true;
     }
 }
+
+bool browse_file(const char *title, char *out, size_t n) { return browse_file_at(title, NULL, out, n); }
 
 /* ---------------------------------------------------------------- NAND */
 

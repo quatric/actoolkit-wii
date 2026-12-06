@@ -9,6 +9,7 @@
 void files_init(void);
 /* A file browser over every mounted drive. Returns false on cancel. */
 bool browse_file(const char *title, char *out, size_t n);
+bool browse_file_at(const char *title, const char *start, char *out, size_t n);   /* start: a folder like "sd:/ACToolkit/" */
 uint8_t *read_whole(const char *path, size_t *len);        /* malloc'd */
 bool write_whole(const char *path, const uint8_t *buf, size_t len);
 bool sd_dir(char *out, size_t n);                           /* "sd:/ACToolkit" (made), or usb */

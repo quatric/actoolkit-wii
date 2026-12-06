@@ -154,14 +154,14 @@ static bool backup_original(bool show)
     return true;
 }
 
-static bool save_nand(void)
+/* Writes data over the NAND save at nandpath (no "nand:" prefix), backing the current one up to the SD card first. */
+static bool nand_put(const char *nandpath, const uint8_t *data, size_t len)
 {
     char dir[200], bk[300], stampb[32];
     int err, e2;
     size_t olen;
     g_note[0] = 0;
-    /* back the NAND save up to the SD card first */
-    uint8_t *old = nand_read(g_save.path + strlen(NAND_PREFIX), &olen, &e2);
+    uint8_t *old = nand_read(nandpath, &olen, &e2);
     if (!old) { ui_message("Save", "Can't reach the save on the NAND, nothing was written."); return false; }
     if (sd_dir(dir, sizeof dir)) {
         stamp(stampb, sizeof stampb);
@@ -171,14 +171,20 @@ static bool save_nand(void)
     } else if (!ui_confirm("No backup", "There's no SD card or USB drive to back the old save up to. Write anyway?")) { free(old); return false; }
     free(old);
     if (!g_note[0]) snprintf(g_note, sizeof g_note, "No backup was made.");
-    ac_prepare(&g_save);
-    if (!nand_write(g_save.path + strlen(NAND_PREFIX), g_save.data, g_save.len, &err)) {
+    if (!nand_write(nandpath, data, len, &err)) {
         char m[200];
         snprintf(m, sizeof m, "Writing to the NAND failed (error %d). %sUse Save as... to put it on the SD card instead.", err,
                  err == -102 ? "This IOS doesn't let the app write to the save folder. " : "");
         ui_message("Save", m);
         return false;
     }
+    return true;
+}
+
+static bool save_nand(void)
+{
+    ac_prepare(&g_save);
+    if (!nand_put(g_save.path + strlen(NAND_PREFIX), g_save.data, g_save.len)) return false;
     g_save.modified = false;
     return true;
 }
@@ -223,6 +229,73 @@ static void do_save(void)
         snprintf(m, sizeof m, "Saved. Checksums updated.\n\n%s", g_note[0] ? g_note : "No backup was made.");
         ui_message("Save", m);
     }
+}
+
+/* Puts a backup made by this app (ACToolkit/backup-*, RVFOREST-*.bak) back on the NAND or a memory card, or opens it. */
+static void restore_backup(void)
+{
+    char dir[200], start[210], path[320], m[400];
+    if (!sd_dir(dir, sizeof dir)) { ui_message("Restore", "No SD card or USB drive is mounted."); return; }
+    snprintf(start, sizeof start, "%s/", dir);
+    if (!browse_file_at("Pick a backup", start, path, sizeof path)) return;
+    size_t len;
+    uint8_t *img = read_whole(path, &len);
+    ac_save_t t;
+    ac_init(&t);
+    if (!img || !ac_load(&t, img, len, "")) { free(img); ui_message("Restore", "That isn't a save backup this editor knows."); return; }
+    bool accf = ac_is_accf(&t);
+    static const char *const dest_accf[] = { "Write it back to the Wii NAND", "Open it in the editor" };
+    static const char *const dest_gc[] = { "Write it back to a memory card", "Open it in the editor" };
+    int d = ui_menu(accf ? "Restore this backup" : "Restore this backup", accf ? dest_accf : dest_gc, 2, 0);
+    if (d < 0) { ac_free(&t); return; }
+    if (d == 1) {   /* an editable copy; Save as... puts it somewhere */
+        t.path[0] = 0;
+        opened(&t, SRC_DATABIN);
+        return;
+    }
+    if (accf) {
+        char paths[4][64];
+        int n = nand_find_accf(paths);
+        if (!n) { ac_free(&t); snprintf(m, sizeof m, "No City Folk save could be opened on the NAND.\n\n%s", nand_diag); ui_message("Restore", m); return; }
+        const char *names[4];
+        for (int i = 0; i < n; i++) names[i] = paths[i];
+        int r = n == 1 ? 0 : ui_menu("Which save to replace?", names, n, 0);
+        if (r < 0) { ac_free(&t); return; }
+        snprintf(m, sizeof m, "Replace the NAND save\n%s\nwith this backup? The current one is backed up first.", paths[r]);
+        if (!ui_confirm("Restore", m) || !nand_put(paths[r], t.data, t.len)) { ac_free(&t); return; }
+        snprintf(m, sizeof m, "Restored.\n\n%s", g_note);
+        ui_message("Restore", m);
+        ac_free(&t);
+        return;
+    }
+    static const char *const slots[] = { "Memory Card Slot A", "Memory Card Slot B" };
+    int chn = ui_menu("Memory card", slots, 2, 0);
+    if (chn < 0) { ac_free(&t); return; }
+    static mc_save_t list[MC_MAX];
+    char note[80];
+    ui_busy("Reading the memory card...");
+    int n = mc_scan(chn, list, MC_MAX, note, sizeof note);
+    if (n <= 0) { ac_free(&t); ui_message("Memory card", n < 0 ? note : "There's no Animal Crossing save on this card to replace."); return; }
+    int r = ui_list("Which save to replace?", n, card_row, list, 0, "A: Replace  B: Back", 0, NULL);
+    if (r < 0) { ac_free(&t); return; }
+    if (!ui_confirm("Restore", "Replace that save on the card with this backup? The current one is copied to the SD card first.")) { ac_free(&t); return; }
+    size_t olen;
+    uint8_t *cur = mc_read_gci(chn, &list[r], &olen);
+    char bk[300], st[32];
+    stamp(st, sizeof st);
+    snprintf(bk, sizeof bk, "%s/before-restore-%s.gci", dir, st);
+    if (!cur || !write_whole(bk, cur, olen)) {
+        free(cur);
+        if (!ui_confirm("No backup", "The current save could not be backed up. Write anyway?")) { ac_free(&t); return; }
+        snprintf(g_note, sizeof g_note, "No backup of the replaced save was made.");
+    } else {
+        free(cur);
+        snprintf(g_note, sizeof g_note, "The replaced save was backed up to\n%s", bk);
+    }
+    const char *err = "";
+    if (!mc_write_gci(chn, &list[r], t.data, t.len, &err)) ui_message("Restore", err);
+    else { snprintf(m, sizeof m, "Restored.\n\n%s", g_note); ui_message("Restore", m); }
+    ac_free(&t);
 }
 
 /* Looks for a newer release at start-up (B skips). True when one was installed and the app should exit. */
@@ -282,22 +355,23 @@ int main(int argc, char **argv)
                "Point at the screen and press A, or use the D-pad. B goes back. The buttons along the bottom show what the other Wii Remote buttons do.");
     for (;;) {
         static const char *const nofile[] = { "Open a save from SD / USB", "Open City Folk from the Wii NAND", "Open from a GameCube memory card",
-                                              "Load pack.bin (villager data)", "Quit" };
+                                              "Load pack.bin (villager data)", "Restore a backup", "Quit" };
         static const char *const loaded[] = { "Player", "Town", "Shops and storage", "Houses", "Villagers", "Stalk market", "Collections (museum, encyclopedia)",
-                                              "Downloadable content", "Tools", "Save", "Save as...", "Back up the original save", "Open another save", "Quit" };
+                                              "Downloadable content", "Tools", "Save", "Save as...", "Back up the original save", "Restore a backup", "Open another save", "Quit" };
         char title[160];
         if (g_src == SRC_NONE) {
-            int r = ui_menu("ACToolkit for Wii", nofile, 5, 0);
+            int r = ui_menu("ACToolkit for Wii", nofile, 6, 0);
             if (r == 0) open_file();
             else if (r == 1) open_nand();
             else if (r == 2) open_card();
             else if (r == 3) load_pack();
-            else if (r == 4 || r == -1) quit_app();
+            else if (r == 4) restore_backup();
+            else if (r == 5 || r == -1) quit_app();
             continue;
         }
         snprintf(title, sizeof title, "%s%s", g_save.prof.display_name, g_save.modified ? "  *modified*" : "");
         static int cur;
-        int r = ui_menu(title, loaded, 14, cur);
+        int r = ui_menu(title, loaded, 15, cur);
         if (r >= 0) cur = r;
         switch (r) {
         case 0: ed_player(&g_save); break;
@@ -312,10 +386,11 @@ int main(int argc, char **argv)
         case 9: do_save(); break;
         case 10: save_as(); break;
         case 11: backup_original(true); break;
-        case 12:
+        case 12: restore_backup(); break;
+        case 13:
             if (!g_save.modified || ui_confirm("Unsaved changes", "Close this save without saving?")) unload();
             break;
-        case 13:
+        case 14:
         case -1: quit_app(); break;
         }
     }
