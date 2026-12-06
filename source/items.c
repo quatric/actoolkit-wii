@@ -126,11 +126,12 @@ bool pick_item(const ac_save_t *s, const char *title, int cur, int *out)
         snprintf(t, sizeof t, "%s  [%s%s%s%s]", title, ac_is_gc(s) ? "all" : cat < 0 ? "all" : accf_category_names[cat],
                  q[0] ? " / \"" : "", q, q[0] ? "\"" : "");
         snprintf(hint, sizeof hint, "A:Pick B:Cancel %s1:Search 2:Hex code", ac_is_gc(s) ? "" : "+/-:Category ");
+        /* the picker searches item names itself (HOME too), so the list's own search stays off */
         u32 key;
-        int r = ui_list(t, p.nshown, pick_row, &p, start, hint, UI_PLUS | UI_MINUS | UI_ONE | UI_TWO, &key);
+        int r = ui_list(t, p.nshown, pick_row, &p, start, hint, UI_PLUS | UI_MINUS | UI_ONE | UI_TWO | UI_HOME, &key);
         if (key & UI_PLUS && !ac_is_gc(s)) cat = cat + 1 >= accf_category_count ? -1 : cat + 1;
         else if (key & UI_MINUS && !ac_is_gc(s)) cat = cat < 0 ? accf_category_count - 1 : cat - 1;
-        else if (key & UI_ONE) { if (!ui_text("Search item names", q, 20)) q[0] = q[0]; }
+        else if (key & (UI_ONE | UI_HOME)) { if (!ui_text("Search item names", q, 20)) q[0] = q[0]; }
         else if (key & UI_TWO) {
             uint32_t v = cur & 0xFFFF;
             if (ui_hex("Item code", "Enter the item code", &v, 4)) { *out = v; ok = true; break; }
@@ -163,12 +164,14 @@ const char *ac_npc_name(const ac_save_t *s, int id, char *tmp, size_t n)
     return tmp;
 }
 
-typedef struct { int id; const char *name; } npc_row_t;
+typedef struct { int id; const char *name; int species, pers; } npc_row_t;   /* species -1: not known */
 
 static void npc_row(int i, char *out, size_t n, void *ctx)
 {
     npc_row_t *r = ctx;
     if (r[i].id == 0xFFFF) snprintf(out, n, "(empty slot)");
+    else if (r[i].species >= 0 && r[i].species < species_count && r[i].pers >= 0 && r[i].pers < personality_count)
+        snprintf(out, n, "%04X %-14s %-9s %s", r[i].id, r[i].name, species_names[r[i].species], personality_names[r[i].pers]);
     else snprintf(out, n, "%04X %s", r[i].id, r[i].name);
 }
 
@@ -177,17 +180,17 @@ bool pick_npc(const ac_save_t *s, int cur, int *out)
     int cap = gc_villager_count + gc_special_npc_count + accf_vanilla_npc_count + accf_deluxe_npc_count + 1, n = 0;
     npc_row_t *r = malloc(cap * sizeof *r);
     if (!r) return false;
-    r[n++] = (npc_row_t){ 0xFFFF, "(empty)" };
+    r[n++] = (npc_row_t){ 0xFFFF, "(empty)", -1, -1 };
     if (ac_is_gc(s)) {
-        for (int i = 0; i < gc_villager_count; i++) r[n++] = (npc_row_t){ gc_villagers[i].id, gc_villagers[i].name };
-        for (int i = 0; i < gc_special_npc_count; i++) r[n++] = (npc_row_t){ gc_special_npcs[i].id, gc_special_npcs[i].name };
+        for (int i = 0; i < gc_villager_count; i++) r[n++] = (npc_row_t){ gc_villagers[i].id, gc_villagers[i].name, -1, -1 };
+        for (int i = 0; i < gc_special_npc_count; i++) r[n++] = (npc_row_t){ gc_special_npcs[i].id, gc_special_npcs[i].name, -1, -1 };
     } else {
-        for (int i = 0; i < accf_vanilla_npc_count; i++) r[n++] = (npc_row_t){ accf_vanilla_npcs[i].id, accf_vanilla_npcs[i].name };
-        for (int i = 0; i < accf_deluxe_npc_count; i++) r[n++] = (npc_row_t){ accf_deluxe_npcs[i].id, accf_deluxe_npcs[i].name };
+        for (int i = 0; i < accf_vanilla_npc_count; i++) r[n++] = (npc_row_t){ accf_vanilla_npcs[i].id, accf_vanilla_npcs[i].name, accf_vanilla_npcs[i].species, accf_vanilla_npcs[i].personality };
+        for (int i = 0; i < accf_deluxe_npc_count; i++) r[n++] = (npc_row_t){ accf_deluxe_npcs[i].id, accf_deluxe_npcs[i].name, accf_deluxe_npcs[i].species, accf_deluxe_npcs[i].personality };
     }
     int start = 0;
     for (int i = 0; i < n; i++) if (r[i].id == cur) start = i;
-    int pick = ui_list("Choose a villager", n, npc_row, r, start, "A: Choose  B: Cancel", 0, NULL);
+    int pick = ui_list("Choose a villager (search: name, species or personality)", n, npc_row, r, start, "A: Choose  B: Cancel", 0, NULL);
     if (pick >= 0) *out = r[pick].id;
     free(r);
     return pick >= 0;

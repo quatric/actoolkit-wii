@@ -57,6 +57,12 @@ held. The bar along the bottom shows the other buttons of a screen (**1**, **2**
 Without a pointer the D-pad and **A** / **B** work as before, with a Classic Controller, a GameCube pad or a USB keyboard;
 a Wii Remote that is never pointed is treated as held sideways. Text fields open the Wii system-style keyboard.
 
+**Search:** any list longer than one screen (villagers, files, acres, buildings, item slots, menus) has a **HOME: Search**
+chip: type part of a row and the list shows only the matching rows (case doesn't matter); **B** clears the search, a
+second **B** leaves. The villager picker shows each villager's species and personality, so "cat" or "snooty" works too.
+The item picker keeps its own name search on **1** / **HOME**. On the town and island maps **HOME** finds an item by name
+or 4-digit hex code and jumps to it; **-** goes to the next match.
+
 At start-up it checks GitHub for a newer release (B skips); **A** installs it over the running copy.
 
 ## Villager data

@@ -1,6 +1,7 @@
 /* The editors: the Wii counterparts of ACToolkit (Linux)'s gui/ dialogs, as controller-driven screens. */
 #include "editors.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +28,53 @@ static bool ask_u32(const char *title, const char *label, uint32_t *v, uint32_t 
 static const char *item_str(const ac_save_t *s, int code, char *tmp, size_t n)
 {
     return ac_item_name(s, code, tmp, n);
+}
+
+/* map search: does this item's name (or its hex code) contain q? */
+static bool item_matches(const ac_save_t *s, int code, const char *q)
+{
+    char t[64], hex[8];
+    snprintf(hex, sizeof hex, "%04X", code & 0xFFFF);
+    const char *name = item_str(s, code, t, sizeof t);
+    for (const char *hay[2] = { name, hex }, **h = hay; h < hay + 2; h++)
+        for (const char *p = *h; *p; p++) {
+            size_t i = 0;
+            while (q[i] && p[i] && tolower((unsigned char)p[i]) == tolower((unsigned char)q[i])) i++;
+            if (!q[i]) return true;
+        }
+    return false;
+}
+
+/* the next tile after (*cx, *cy), row by row and wrapping, whose item matches q; returns how many tiles match */
+static int map_find(const ac_save_t *s, int w, int h, int (*code_at)(const ac_save_t *, int, int, int), int arg,
+                    const char *q, int *cx, int *cy)
+{
+    int n = 0, first = -1, start = *cy * w + *cx;
+    for (int k = 1; k <= w * h; k++) {
+        int i = (start + k) % (w * h);
+        if (item_matches(s, code_at(s, i % w, i / w, arg), q)) { n++; if (first < 0) first = i; }
+    }
+    if (first >= 0) *cx = first % w, *cy = first / w;
+    return n;
+}
+static int town_code_at(const ac_save_t *s, int x, int y, int arg) { (void)arg; return ac_town_item(s, ac_town_tile_index(x, y)); }
+static int island_code_at(const ac_save_t *s, int x, int y, int isl) { return ac_island_item(s, isl, (x / 16) * 256 + y * 16 + x % 16); }
+
+/* HOME asks what to find, - finds the next; a message says how many tiles hold it */
+static void map_search(const ac_save_t *s, u32 k, int w, int h, int (*code_at)(const ac_save_t *, int, int, int), int arg,
+                       int *cx, int *cy)
+{
+    static char q[32];
+    if (!(k & (UI_HOME | UI_MINUS))) return;
+    if (((k & UI_HOME) || !q[0]) && !ui_text("Find an item on the map (name or code)", q, sizeof q - 1)) return;
+    if (!q[0]) return;
+    int n = map_find(s, w, h, code_at, arg, q, cx, cy);
+    if (!n) ui_message("Find", "No tile holds that item.");
+    else if (k & UI_HOME) {
+        char m[96];
+        snprintf(m, sizeof m, "%d tile%s match. -: next one.", n, n == 1 ? "" : "s");
+        ui_message("Find", m);
+    }
 }
 
 /* ---- a list of item slots: A pick, 1 empty, 2 copy, + paste, - fill all with the copied item */
@@ -799,7 +847,7 @@ static void ed_townmap(pctx_t *c)
     static const char *const LN[] = { "Items", "Grass wear", "Buried" };
     for (;;) {
         u32 k = ui_begin();
-        k |= ui_page("Town map", "A: Paint  2: Grab  +: Brush  1: Layer  B: Back");
+        k |= ui_page("Town map", "A: Paint  2: Grab  +: Brush  1: Layer  HOME: Find  -: Next  B: Back");
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++) tile_draw(s, x, y, layer, ox, oy, cell);
         for (int a = 0; a <= W; a += 16) ui_fill(ox + a * cell, oy, 1, H * cell, 90, 90, 110);   /* acre borders */
@@ -836,6 +884,7 @@ static void ed_townmap(pctx_t *c)
         if (k & UI_LEFT) cx = cx > 0 ? cx - 1 : cx;
         if (k & UI_RIGHT) cx = cx < W - 1 ? cx + 1 : cx;
         if (bk || (k & UI_B)) return;
+        map_search(s, k, W, H, town_code_at, 0, &cx, &cy);
         if ((k & UI_ONE) || bl) { layer = (layer + 1) % LAYERS; if (ac_is_gc(s)) layer = LAYER_ITEMS; }
         if ((k & UI_TWO) || bg) {
             if (gl) grass = ac_get_grass(s, ac_grass_index(cx, cy));
@@ -1132,7 +1181,7 @@ static void ed_island_map(ac_save_t *s, int isl)
     bool buried = false;
     for (;;) {
         u32 k = ui_begin();
-        k |= ui_page("Island map", "A: Paint  2: Grab  +: Brush  1: Layer  B: Back");
+        k |= ui_page("Island map", "A: Paint  2: Grab  +: Brush  1: Layer  HOME: Find  -: Next  B: Back");
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++) {
                 rgb_t c = buried ? (ac_island_buried(s, isl, x, y) ? (rgb_t){ 255, 140, 0 } : (rgb_t){ 40, 40, 40 })
@@ -1163,6 +1212,7 @@ static void ed_island_map(ac_save_t *s, int isl)
         if (k & UI_LEFT) cx = cx > 0 ? cx - 1 : cx;
         if (k & UI_RIGHT) cx = cx < W - 1 ? cx + 1 : cx;
         if (bk || (k & UI_B)) return;
+        map_search(s, k, W, H, island_code_at, isl, &cx, &cy);
         if ((k & UI_ONE) || bl) buried = !buried;
         if ((k & UI_TWO) || bg) brush = code;
         if ((k & UI_PLUS) || bb) { int it; if (pick_item(s, "Brush item", brush, &it)) brush = it; }

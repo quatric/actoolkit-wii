@@ -2,6 +2,7 @@
 #include "ui.h"
 
 #include <input_wii.h>
+#include <ctype.h>
 #include <malloc.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -492,7 +493,7 @@ static int hold_step(int x, int y, int w, int h, int *hold)   /* a held pointer 
     return 0;
 }
 
-static int list_impl(const char *title, int count, ui_row_fn row, void *ctx, int cur, const char *hint, u32 extra, u32 *key, bool big)
+static int list_core(const char *title, int count, ui_row_fn row, void *ctx, int cur, const char *hint, u32 extra, u32 *key, bool big)
 {
     const int size = big ? 21 : 17, rowh = big ? 32 : 25, x0 = 16, y0 = TITLE_H + 12, sbw = 18;
     int per = (sh - FOOT_H - y0 - 8) / rowh;
@@ -557,13 +558,86 @@ static int list_impl(const char *title, int count, ui_row_fn row, void *ctx, int
         else if (k & UI_A) {
             bool chosen = (chips & UI_A) || (hover >= 0 && (phys & UI_A)) || (!ui_pointer(NULL, NULL) && (phys & UI_A));
             if (count && chosen) return cur;
-        } else if (k & (UI_B | UI_HOME)) return -1;
+        } else if ((k & UI_B) || ((k & UI_HOME) && !(extra & UI_HOME))) return -1;
         else if (k & extra) {
             if (key) *key = k & extra;
             return count ? cur : 0;
         }
         if (cur < 0) cur = 0;
     }
+}
+
+/* Search: any list longer than a screen filters on the text of its rows (names, codes, whatever the row shows).
+ * HOME (or its footer chip) asks for the text; B clears a search before it leaves the list. Callers get the index of
+ * the row in the whole list, so none of them knows a search happened. */
+typedef struct { ui_row_fn row; void *ctx; const int *map; } filt_t;
+static void filt_row(int i, char *out, size_t n, void *ctx)
+{
+    const filt_t *f = ctx;
+    f->row(f->map[i], out, n, f->ctx);
+}
+
+static bool has_text(const char *hay, const char *q)
+{
+    for (; *hay; hay++) {
+        size_t i = 0;
+        while (q[i] && hay[i] && tolower((unsigned char)hay[i]) == tolower((unsigned char)q[i])) i++;
+        if (!q[i]) return true;
+    }
+    return !*q;
+}
+
+static int list_impl(const char *title, int count, ui_row_fn row, void *ctx, int cur, const char *hint, u32 extra, u32 *key, bool big)
+{
+    const int rowh = big ? 32 : 25, per = (sh - FOOT_H - (TITLE_H + 12) - 8) / rowh;
+    if (count <= per || (extra & UI_HOME)) return list_core(title, count, row, ctx, cur, hint, extra, key, big);
+    int *map = malloc((size_t)count * sizeof *map);
+    if (!map) return list_core(title, count, row, ctx, cur, hint, extra, key, big);
+    for (int i = 0; i < count; i++) map[i] = i;
+    int n = count, ret = -1;
+    char q[32] = "", t[160], h[220], buf[200];
+    filt_t f = { row, ctx, map };
+    if (key) *key = 0;
+    for (;;) {
+        int fc = 0;
+        for (int i = 0; i < n; i++)
+            if (map[i] == cur) { fc = i; break; }
+        if (q[0]) snprintf(t, sizeof t, "%s  [\"%s\": %d]", title, q, n);
+        else snprintf(t, sizeof t, "%s", title);
+        snprintf(h, sizeof h, "%s  HOME: Search%s", hint ? hint : "A: Select  B: Back", q[0] ? "  B: All" : "");
+        u32 k2 = 0;
+        int r = list_core(t, n, filt_row, &f, fc, h, extra | UI_HOME, &k2, big);
+        if (k2 & UI_HOME) {
+            if (n) cur = map[r];
+            if (!ui_text("Search this list", q, sizeof q - 1)) continue;
+            n = 0;
+            for (int i = 0; i < count; i++) {
+                buf[0] = 0;
+                row(i, buf, sizeof buf, ctx);
+                if (has_text(buf, q)) map[n++] = i;
+            }
+            if (!n) {
+                ui_message("Search", "Nothing in this list matches.");
+                q[0] = 0;
+                for (int i = 0; i < count; i++) map[i] = i;
+                n = count;
+            }
+            continue;
+        }
+        if (r < 0) {
+            if (!q[0]) break;
+            q[0] = 0;   /* B: back to the whole list first */
+            for (int i = 0; i < count; i++) map[i] = i;
+            n = count;
+            continue;
+        }
+        if (!n) continue;
+        if (key) *key = k2;
+        ret = map[r];
+        break;
+    }
+    free(map);
+    return ret;
 }
 
 int ui_list(const char *title, int count, ui_row_fn row, void *ctx, int cur, const char *hint, u32 extra, u32 *key)
