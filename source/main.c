@@ -116,19 +116,53 @@ static void open_card(void)
     opened(&s, SRC_CARD);
 }
 
+static bool pack_set(const char *path, bool show)
+{
+    size_t len;
+    uint8_t *b = read_whole(path, &len);
+    if (!b || len < 32 + 408) { free(b); if (show) ui_message("pack.bin", "That doesn't look like an NPC pack.bin."); return false; }
+    free(g_pack);
+    g_pack = b;
+    g_packlen = len;
+    if (show) {
+        char m[120];
+        snprintf(m, sizeof m, "Loaded %u villagers. Replacing a villager now copies their names, catchphrases and outfit.", (unsigned)((len - 32) / 408));
+        ui_message("pack.bin", m);
+    }
+    return true;
+}
+
+/* pack.bin is looked for on the SD card / USB drive without being asked: ACToolkit/pack.bin, then the drive's root */
+static bool pack_auto(void)
+{
+    char dir[200], path[260];
+    if (g_pack) return true;
+    if (sd_dir(dir, sizeof dir)) {
+        snprintf(path, sizeof path, "%s/pack.bin", dir);
+        if (pack_set(path, false)) return true;
+    }
+    static const char *const roots[] = { "sd:/pack.bin", "usb:/pack.bin", "sd:/apps/actoolkit-wii/pack.bin", "sd:/Npc/Normal/Setup/pack.bin" };
+    for (unsigned i = 0; i < sizeof roots / sizeof *roots; i++) if (pack_set(roots[i], false)) return true;
+    return false;
+}
+
 static void load_pack(void)
 {
     char path[320];
     if (!browse_file("Pick pack.bin (Npc/Normal/Setup)", path, sizeof path)) return;
-    size_t len;
-    uint8_t *b = read_whole(path, &len);
-    if (!b || len < 32 + 408) { free(b); ui_message("pack.bin", "That doesn't look like an NPC pack.bin."); return; }
-    free(g_pack);
-    g_pack = b;
-    g_packlen = len;
-    char m[100];
-    snprintf(m, sizeof m, "Loaded %u villagers. Replacing a villager now copies their names, catchphrases and outfit.", (unsigned)((len - 32) / 408));
-    ui_message("pack.bin", m);
+    pack_set(path, true);
+}
+
+/* For the villager editor: the loaded pack.bin, found on the drive or picked now. */
+bool pack_ask(const uint8_t **pack, size_t *len)
+{
+    if (!g_pack && !pack_auto()) {
+        if (!ui_confirm("Villager data", "A villager's name, looks and catchphrase come from the game's pack.bin, which isn't loaded. Pick it now?")) return false;
+        load_pack();
+    }
+    *pack = g_pack;
+    *len = g_packlen;
+    return g_pack != NULL;
 }
 
 static void stamp(char *out, size_t n)
@@ -367,6 +401,7 @@ int main(int argc, char **argv)
     static const char *const update_files[] = { "boot.dol", "meta.xml", "icon.png", NULL };
     ui_init();
     files_init();
+    pack_auto();
     if (argc > 0 && argv[0]) WIIUPDATE_SetAppPath(argv[0]);
     WIIUPDATE_SetUpdateFiles(update_files);
     if (update_check()) {

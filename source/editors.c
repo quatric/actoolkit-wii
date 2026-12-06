@@ -714,9 +714,14 @@ static void villager_menu(ac_save_t *s, int slot, const uint8_t *pack, size_t pa
         if (r == 0) {
             int nid;
             if (!pick_npc(s, id, &nid)) continue;
-            const uint8_t *pe = nid != 0xFFFF && ac_is_accf(s) ? pack_entry(pack, packlen, nid) : NULL;
-            if (pe && ui_confirm("Villager data", "pack.bin is loaded: copy this villager's names, catchphrases and outfit into the slot too?")) ac_write_villager_template(s, slot, nid, pe, 408);
-            else ac_set_resident_id(s, slot, nid);
+            bool real = nid != 0xFFFF && ac_is_accf(s);
+            if (real && !pack_entry(pack, packlen, nid)) pack_ask(&pack, &packlen);
+            const uint8_t *pe = real ? pack_entry(pack, packlen, nid) : NULL;
+            if (pe) ac_write_villager_template(s, slot, nid, pe, 408);   /* names, catchphrases, outfit, species, personality */
+            else {
+                ac_set_resident_id(s, slot, nid);
+                if (real) ui_message("Villager data", "Only the villager ID was written, and the game ignores that on its own. Put pack.bin in ACToolkit/ on the SD card (or load it from the main menu) and replace the villager again.");
+            }
         } else if (r == 1) {
             ui_text("Catchphrase", cp, ac_is_gc(s) ? s->prof.v_catchphrase_max : 10) ? ac_set_villager_catchphrase(s, slot, cp) : (void)0;
         } else if (r == 2) {

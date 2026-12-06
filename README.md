@@ -51,6 +51,12 @@ a Wii Remote that is never pointed is treated as held sideways. Text fields open
 
 At start-up it checks GitHub for a newer release (B skips); **A** installs it over the running copy.
 
+## Villager data
+
+Replacing a City Folk villager only sticks when the game's `pack.bin` (from `Npc/Normal/Setup`) is available: the name,
+species, catchphrase, outfit and personality come from it. Put it at `ACToolkit/pack.bin` on the SD card or USB drive (or in the
+drive's root) and it is loaded at start-up; otherwise the editor asks for it when you replace a villager.
+
 ## Building
 
 ```sh
