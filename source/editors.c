@@ -155,31 +155,54 @@ static void sh_face(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_
 static void ed_face(pctx_t *c) { int64_t v = ac_get_face(c->s, c->p); if (ui_number("Face", ac_is_gc(c->s) ? "Face type" : "Face style (0-15)", &v, 0, ac_is_gc(c->s) ? 255 : 15)) ac_set_face(c->s, c->p, v); }
 static void sh_hair(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_hair(c->s, c->p)); }
 static void ed_hair(pctx_t *c) { int64_t v = ac_get_hair(c->s, c->p); if (ui_number("Hair", "Hair style (0-25)", &v, 0, 25)) ac_set_hair(c->s, c->p, v); }
-static void sh_hcol(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_hair_color(c->s, c->p)); }
-static void ed_hcol(pctx_t *c) { int64_t v = ac_get_hair_color(c->s, c->p); if (ui_number("Hair color", "Hair color (0-7)", &v, 0, 7)) ac_set_hair_color(c->s, c->p, v); }
+static const char *const HAIR_COLORS[] = { "Dark Brown", "Light Brown", "Orange", "Light Blue", "Gold", "Light Green", "Pink", "Black" };
+static void sh_hcol(pctx_t *c, char *o, size_t n)
+{
+    int v = ac_get_hair_color(c->s, c->p);
+    if (v >= 0 && v < 8) snprintf(o, n, "%d %s", v, HAIR_COLORS[v]); else snprintf(o, n, "%d", v);
+}
+static void ed_hcol(pctx_t *c)
+{
+    int v = ac_get_hair_color(c->s, c->p);
+    if (v < 0 || v > 7) v = 0;
+    if (ui_choice("Hair color", HAIR_COLORS, 8, &v)) ac_set_hair_color(c->s, c->p, v);
+}
 static void sh_tan(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_tan(c->s, c->p)); }
-static void ed_tan(pctx_t *c) { int64_t v = ac_get_tan(c->s, c->p); if (ui_number("Skin tone", "Tan level", &v, 0, 255)) ac_set_tan(c->s, c->p, v); }
+static void ed_tan(pctx_t *c) { int64_t v = ac_get_tan(c->s, c->p); if (ui_number("Skin tone", ac_is_gc(c->s) ? "Tan level" : "Skin tone (0-7)", &v, 0, ac_is_gc(c->s) ? 255 : 7)) ac_set_tan(c->s, c->p, v); }
 static void sh_hat(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_hat(c->s, c->p)); }
 static void ed_hat(pctx_t *c) { int64_t v = ac_get_hat(c->s, c->p); if (ui_number("Hat", "Hat (0-7)", &v, 0, 7)) ac_set_hat(c->s, c->p, v); }
 
-static const char *const EMOTES[] = { "(none)", "Happy", "Sad", "Angry", "Surprised", "Laugh", "Cry", "Sulk", "Cheer", "Fear",
-    "Think", "Love", "Fright", "Sigh", "Smile", "Idea", "Embarrassed", "Delight", "Shame", "Wave", "Dance" };
+/* the names and order of ACToolkit (Linux)'s emotions editor: stored value + 1, 0 = none */
+static const char *const EMOTES[] = { "(none)", "Happiness", "Laughter", "Glee", "Sadness", "Surprise", "Outrage",
+    "Disbelief", "Sleepiness", "Thought", "Inspiration", "Agreement", "Distress", "Bewilderment", "Coldness", "Shock",
+    "Passion", "Delight", "Bashfulness", "Resignation", "Mischief", "Joy", "Scheming", "Anger", "Worry", "Sighing",
+    "Amazement", "Giddiness", "Flourish", "Shrunk Funk Shuffle", "Mistaken" };
+#define EMOTE_COUNT ((int)(sizeof EMOTES / sizeof EMOTES[0]))
 static void sh_emo(pctx_t *c, char *o, size_t n)
 {
     int e[4];
     ac_get_emotions(c->s, c->p, e);
-    snprintf(o, n, "%d %d %d %d", e[0], e[1], e[2], e[3]);
+    o[0] = 0;
+    for (int i = 0; i < 4; i++) {
+        size_t l = strlen(o);
+        if (e[i] < EMOTE_COUNT) snprintf(o + l, n - l, "%s%s", i ? ", " : "", e[i] ? EMOTES[e[i]] : "-");
+        else snprintf(o + l, n - l, "%s%d", i ? ", " : "", e[i]);
+    }
 }
 static void ed_emo(pctx_t *c)
 {
     int e[4];
     ac_get_emotions(c->s, c->p, e);
+    bool changed = false;
     for (int i = 0; i < 4; i++) {
         char t[40];
         snprintf(t, sizeof t, "Emotion slot %d", i + 1);
-        ui_choice(t, EMOTES, 21, &e[i]);
+        int v = e[i] < EMOTE_COUNT ? e[i] : 0;   /* the list can't start past its end */
+        if (!ui_choice(t, EMOTES, EMOTE_COUNT, &v)) return;
+        changed |= v != e[i];
+        e[i] = v;
     }
-    ac_set_emotions(c->s, c->p, e);
+    if (changed) ac_set_emotions(c->s, c->p, e);
 }
 
 static void ed_pockets(pctx_t *c)
@@ -427,7 +450,8 @@ void ed_player(ac_save_t *s)
 /* ====================================================================== town */
 
 static const char *const NOOK_ACCF[] = { "Nook's Cranny", "Nook 'n' Go", "Nookway", "Nookington's" };
-static const char *const GRASS[] = { "Spring", "Summer-Fall (lush)", "Winter (dry)" };
+static const char *const GRASS[] = { "Style 1", "Style 2", "Style 3" };   /* the grass shape, as the Linux menu names it */
+static const char *const GATES[] = { "Stone", "Wood", "Brick" };
 
 static void sh_island(pctx_t *c, char *o, size_t n) { ac_get_island_name(c->s, o, n); }
 static void ed_island(pctx_t *c)
@@ -445,16 +469,23 @@ static void sh_nook(pctx_t *c, char *o, size_t n)
 static void ed_nook(pctx_t *c)
 {
     int v = ac_get_nook_style(c->s);
+    if (v < 0 || v > 3) v = 0;
     if (ui_choice("Nook's store", NOOK_ACCF, 4, &v)) ac_set_nook_style(c->s, v);
 }
-static void sh_grass(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_grass_style(c->s)); }
+static void sh_grass(pctx_t *c, char *o, size_t n) { int v = ac_get_grass_style(c->s); snprintf(o, n, "%s", v >= 0 && v < 3 ? GRASS[v] : "?"); }
 static void ed_grass(pctx_t *c)
 {
     int v = ac_get_grass_style(c->s);
+    if (v < 0 || v > 2) v = 0;
     if (ui_choice("Grass style", GRASS, 3, &v)) ac_set_grass_style(c->s, v);
 }
-static void sh_gate(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_gate_style(c->s)); }
-static void ed_gate(pctx_t *c) { int64_t v = ac_get_gate_style(c->s); if (ui_number("Gate style", "Gate style (0-2)", &v, 0, 2)) ac_set_gate_style(c->s, v); }
+static void sh_gate(pctx_t *c, char *o, size_t n) { int v = ac_get_gate_style(c->s); snprintf(o, n, "%s", v >= 0 && v < 3 ? GATES[v] : "?"); }
+static void ed_gate(pctx_t *c)
+{
+    int v = ac_get_gate_style(c->s);
+    if (v < 0 || v > 2) v = 0;
+    if (ui_choice("Gate style", GATES, 3, &v)) ac_set_gate_style(c->s, v);
+}
 static void sh_don(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%u", (unsigned)ac_get_donation(c->s)); }
 static void ed_don(pctx_t *c) { uint32_t v = ac_get_donation(c->s); if (ask_u32("Donations", "Bells donated to the town", &v, 0xFFFFFFFF)) ac_set_donation(c->s, v); }
 static void ed_soldout(pctx_t *c) { ac_clear_sold_out_flags(c->s); ui_message("Nook's store", "Sold-out flags cleared."); }
@@ -463,7 +494,33 @@ static void ed_soldout(pctx_t *c) { ac_clear_sold_out_flags(c->s); ui_message("N
 static void acre_row(int i, char *out, size_t n, void *ctx)
 {
     ac_save_t *s = ctx;
-    snprintf(out, n, "Acre (%d,%d)   0x%04X", i % s->prof.acre_x_count, i / s->prof.acre_x_count, ac_acre(s, i));
+    char t[48];
+    int a = ac_acre(s, i);
+    snprintf(out, n, "Acre (%d,%d)   0x%04X %s", i % s->prof.acre_x_count, i / s->prof.acre_x_count, a,
+             ac_is_accf(s) ? item_str(s, a, t, sizeof t) : "");
+}
+
+/* City Folk acres by name, as the Linux acre editor lists them (the "acres" category of the item list) */
+typedef struct { int idx[1024]; int n; } acres_t;
+static void acre_pick_row(int i, char *out, size_t n, void *ctx)
+{
+    acres_t *a = ctx;
+    snprintf(out, n, "0x%04X %s", accf_items[a->idx[i]].code, accf_items[a->idx[i]].name);
+}
+static bool pick_acre(uint32_t *v)
+{
+    static acres_t a;
+    if (!a.n)
+        for (int i = 0; i < accf_item_count && a.n < 1024; i++)
+            if (!strcmp(accf_category_names[accf_items[i].cat], "acres") && accf_items[i].code) a.idx[a.n++] = i;
+    int start = 0;
+    for (int i = 0; i < a.n; i++) if (accf_items[a.idx[i]].code == *v) start = i;
+    u32 key;
+    int r = ui_list("Acre", a.n, acre_pick_row, &a, start, "A: Choose  2: Code  B: Cancel", UI_TWO, &key);
+    if (r < 0) return false;
+    if (key & UI_TWO) return ui_hex("Acre", "Acre ID", v, 4);
+    *v = accf_items[a.idx[r]].code;
+    return true;
 }
 static void ed_acres(pctx_t *c)
 {
@@ -473,33 +530,47 @@ static void ed_acres(pctx_t *c)
         if (r < 0) return;
         cur = r;
         uint32_t v = ac_acre(c->s, r);
-        if (ui_hex("Acre", "Acre ID", &v, 4)) ac_set_acre(c->s, r, v);
+        if (ac_is_accf(c->s) ? pick_acre(&v) : ui_hex("Acre", "Acre ID", &v, 4)) ac_set_acre(c->s, r, v);
     }
 }
 
+/* coordinates are stored as map tile + 0x10, (0, 0) meaning none: shown and edited as map tiles like the Linux editor */
+#define BLD_OFF 0x10
 typedef struct { ac_save_t *s; bool signs; } bld_t;
+static void bld_get(const bld_t *b, int i, int *x, int *y)
+{
+    if (b->signs) ac_get_sign(b->s, i, x, y); else ac_get_building(b->s, i, x, y);
+}
 static void bld_row(int i, char *out, size_t n, void *ctx)
 {
     bld_t *b = ctx;
     int x, y;
-    if (b->signs) ac_get_sign(b->s, i, &x, &y), snprintf(out, n, "Sign %3d       (%3d,%3d)%s", i, x, y, x || y ? "" : "  none");
-    else ac_get_building(b->s, i, &x, &y), snprintf(out, n, "%-24s (%3d,%3d)%s", ac_building_names[i], x, y, x || y ? "" : "  none");
+    char nm[32];
+    bld_get(b, i, &x, &y);
+    if (b->signs) snprintf(nm, sizeof nm, "Sign %d", i); else snprintf(nm, sizeof nm, "%s", ac_building_names[i]);
+    if (x || y) snprintf(out, n, "%-24s (%2d,%2d)", nm, x >= BLD_OFF ? x - BLD_OFF : 0, y >= BLD_OFF ? y - BLD_OFF : 0);
+    else snprintf(out, n, "%-24s  none", nm);
 }
 static void ed_buildings_common(pctx_t *c, bool signs)
 {
     bld_t b = { c->s, signs };
     int cur = 0;
     for (;;) {
+        u32 key;
         int r = ui_list(signs ? "Signs" : "Buildings", signs ? AC_SIGN_COUNT : AC_BUILDING_COUNT, bld_row, &b, cur,
-                        "A: Move  (0,0 removes)  B: Back", 0, NULL);
+                        "A: Move  1: Remove  B: Back", UI_ONE, &key);
         if (r < 0) return;
         cur = r;
         int x, y;
-        if (signs) ac_get_sign(c->s, r, &x, &y); else ac_get_building(c->s, r, &x, &y);
-        int64_t nx = x, ny = y;
-        if (!ui_number("X position", "Tile X (0 removes it)", &nx, 0, 255)) continue;
-        if (!ui_number("Y position", "Tile Y (0 removes it)", &ny, 0, 255)) continue;
-        if (signs) ac_set_sign(c->s, r, nx, ny); else ac_set_building(c->s, r, nx, ny);
+        if (key & UI_ONE) x = y = 0;
+        else {
+            bld_get(&b, r, &x, &y);
+            int64_t nx = x >= BLD_OFF ? x - BLD_OFF : 0, ny = y >= BLD_OFF ? y - BLD_OFF : 0;
+            if (!ui_number("X position", "Map tile X (0-79)", &nx, 0, 79)) continue;
+            if (!ui_number("Y position", "Map tile Y (0-79)", &ny, 0, 79)) continue;
+            x = nx + BLD_OFF, y = ny + BLD_OFF;
+        }
+        if (signs) ac_set_sign(c->s, r, x, y); else ac_set_building(c->s, r, x, y);
     }
 }
 static void ed_buildings(pctx_t *c) { ed_buildings_common(c, false); }
@@ -558,8 +629,8 @@ static void tile_draw(const ac_save_t *s, int x, int y, int layer, int ox, int o
     int idx = tile_index(s, x, y), px = ox + x * cell, py = oy + y * cell;
     rgb_t c;
     if (layer == LAYER_GRASS && !ac_is_gc(s)) {
-        int g = ac_get_grass(s, idx);   /* 0 worn .. up: shades from brown to green */
-        c = (rgb_t){ 150 - g * 3 > 40 ? 150 - g * 3 : 40, 100 + (g < 50 ? g * 3 : 150), 40 };
+        int g = ac_get_grass(s, idx);   /* 0 dead (brown) .. 255 full (green), as the Linux grass editor */
+        c = (rgb_t){ 150 - g * 110 / 255, 100 + g * 100 / 255, 40 };
     } else if (layer == LAYER_BURIED && !ac_is_gc(s)) {
         int acre = ac_is_accf(s) ? (y / 16) * 5 + x / 16 : 0;
         c = ac_is_buried(s, x, y % 16, acre) ? (rgb_t){ 255, 140, 0 } : (rgb_t){ 40, 40, 40 };
@@ -585,10 +656,10 @@ static bool paint_ok(const ac_save_t *s, int idx, uint32_t brush)
 static void ed_townmap(pctx_t *c)
 {
     ac_save_t *s = c->s;
-    const int W = 80, H = ac_is_accf(s) ? 80 : 96, cell = ac_is_accf(s) ? 5 : 4, ox = 12, oy = 50;
+    const int W = 80, H = ac_is_accf(s) ? 80 : 96, cell = ac_is_accf(s) ? 5 : 4, ox = 12, oy = 42;
     const int rx = ox + W * cell + 16, rw = ui_screen_w() - rx - 12;
     int cx = 0, cy = 0, layer = LAYER_ITEMS;
-    int brush = s->prof.empty_item;
+    int brush = s->prof.empty_item, grass = 255;
     static const char *const LN[] = { "Items", "Grass wear", "Buried" };
     for (;;) {
         u32 k = ui_begin();
@@ -607,13 +678,20 @@ static void ed_townmap(pctx_t *c)
         ui_label(rx, 76, 15, 0x96A2BCFF, "%s layer", LN[layer]);
         ui_label(rx, 100, 15, 0xECF0F8FF, "%04X", code);
         ui_label(rx, 118, 15, 0xECF0F8FF, "%.24s", item_str(s, code, t, sizeof t));
-        ui_label(rx, 150, 15, 0x96A2BCFF, "Brush %04X", brush);
-        ui_label(rx, 168, 15, 0xECF0F8FF, "%.24s", item_str(s, brush, t, sizeof t));
+        bool gl = layer == LAYER_GRASS && !ac_is_gc(s);
+        if (gl) {
+            ui_label(rx, 118, 15, 0xECF0F8FF, "Grass %d", ac_get_grass(s, tile_index(s, cx, cy)));
+            ui_label(rx, 150, 15, 0x96A2BCFF, "Brush: grass %d", grass);
+        } else {
+            ui_label(rx, 150, 15, 0x96A2BCFF, "Brush %04X", brush);
+            ui_label(rx, 168, 15, 0xECF0F8FF, "%.24s", item_str(s, brush, t, sizeof t));
+        }
         if (layer == LAYER_BURIED && !ac_is_gc(s)) ui_label(rx, 196, 14, 0x96A2BCFF, "A toggles buried");
         bool bl = !ac_is_gc(s) && ui_button(rx, 224, rw, 34, "Next layer");
-        bool bb = ui_button(rx, 266, rw, 34, "Pick brush...");
-        bool bg = ui_button(rx, 308, rw, 34, "Grab item");
-        bool bk = ui_button(rx, 366, rw, 34, "Back");
+        bool bb = ui_button(rx, 266, rw, 34, gl ? "Grass value..." : "Pick brush...");
+        bool bg = ui_button(rx, 308, rw, 34, gl ? "Grab value" : "Grab item");
+        bool bf = gl && ui_button(rx, 350, rw, 34, "All tiles...");
+        bool bk = ui_button(rx, gl ? 392 : 366, rw, 34, "Back");
         ui_end();
         bool a_press = (k & UI_A) && (!ptr || onmap);
         bool a = a_press || (ui_pointer_down() && onmap) || ((ui_held() & UI_A) && (k & UI_ANY_DIR));
@@ -623,12 +701,24 @@ static void ed_townmap(pctx_t *c)
         if (k & UI_RIGHT) cx = cx < W - 1 ? cx + 1 : cx;
         if (bk || (k & UI_B)) return;
         if ((k & UI_ONE) || bl) { layer = (layer + 1) % LAYERS; if (ac_is_gc(s)) layer = LAYER_ITEMS; }
-        if ((k & UI_TWO) || bg) brush = ac_town_item(s, tile_index(s, cx, cy));
+        if ((k & UI_TWO) || bg) {
+            if (gl) grass = ac_get_grass(s, tile_index(s, cx, cy));
+            else brush = ac_town_item(s, tile_index(s, cx, cy));
+        }
         if ((k & UI_PLUS) || bb) {
             int it;
-            if (pick_item(s, "Brush item", brush, &it)) brush = it;
+            int64_t g = grass;
+            if (gl) { if (ui_number("Grass", "Grass health (0 dead, 255 full)", &g, 0, 255)) grass = g; }
+            else if (pick_item(s, "Brush item", brush, &it)) brush = it;
         }
-        if (a && layer == LAYER_BURIED && !ac_is_gc(s)) {
+        if (bf) {
+            static const char *const ALL[] = { "Restore all (255)", "Remove all (0)" };
+            int r = ui_menu("All grass tiles", ALL, 2, 0);
+            if (r >= 0)
+                for (int i = 0; i < s->prof.grass_data_size; i++) ac_set_grass(s, i, r ? 0 : 255);
+        }
+        if (a && gl) ac_set_grass(s, tile_index(s, cx, cy), grass);
+        else if (a && layer == LAYER_BURIED && !ac_is_gc(s)) {
             if (a_press) ac_toggle_buried(s, cx, cy % 16, ac_is_accf(s) ? (cy / 16) * 5 + cx / 16 : 0);
         } else if (a && layer == LAYER_ITEMS) {
             int ti = tile_index(s, cx, cy);

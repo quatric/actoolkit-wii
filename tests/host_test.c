@@ -20,6 +20,21 @@ int main(void)
     char buf[128];
     /* ACCF */
     ac_save_t *s = mk(0x40F340, NULL, 0);
+    {   /* a villager model block gets a valid trailer CRC, whatever it came with (the Deluxe blocks' are wrong) */
+        static uint8_t model[0x1824];
+        memcpy(model + 5, "bres", 4);
+        model[100] = 0x5A;
+        memset(model + 0x1820, 0xEE, 4);
+        assert(ac_write_villager_model(s, 3, model));
+        size_t b = 0x21B20 + 3 * 0x3040;
+        assert(s->data[b + 100] == 0x5A);
+        uint32_t c = 0x04201018;   /* crc32 seeded 0x04201018, as the vanilla blocks carry */
+        for (int i = 0; i < 0x1820; i++) {
+            c ^= s->data[b + i];
+            for (int k = 0; k < 8; k++) c = (c & 1) ? (c >> 1) ^ 0xEDB88320u : c >> 1;
+        }
+        assert(ac_u32(s, b + 0x1820) == (uint32_t)~c);
+    }
     {   /* houses: floor f, half h of house n at 0x6DE6C + n*0x15C0 + f*0x458 + h*0x200, as the Linux editor reads them */
         uint16_t room[256] = { 0x1234 };
         assert(ac_house_room_size(s) == 256);

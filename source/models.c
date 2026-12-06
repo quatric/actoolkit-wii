@@ -1,13 +1,38 @@
+#include <stdlib.h>
 #include <string.h>
+#include <zlib.h>
 
 #include "editors.h"
 
-extern const unsigned char ac_models_bin[];   /* modeldata.S: 466 slots of 6180 bytes, ids 0..465 */
+extern const uint8_t ac_models_z[], ac_models_z_end[], ac_pack_z[], ac_pack_z_end[];   /* modeldata.S */
 
-/* The model block (LZ10-packed BRRES) of villager id, or NULL when there is none. */
+/* A bundled file, inflated on first use (NULL when out of memory or the stream is bad). */
+static const uint8_t *inflate_bundle(const uint8_t *z, const uint8_t *end, size_t *len)
+{
+    uLongf n = (uLongf)z[0] << 24 | z[1] << 16 | z[2] << 8 | z[3];
+    uint8_t *b = malloc(n);
+    if (!b) return NULL;
+    if (uncompress(b, &n, z + 4, end - z - 4) != Z_OK) { free(b); return NULL; }
+    *len = n;
+    return b;
+}
+
+const uint8_t *bundled_pack(size_t *len)
+{
+    static const uint8_t *p;
+    static size_t n;
+    if (!p) p = inflate_bundle(ac_pack_z, ac_pack_z_end, &n);
+    *len = n;
+    return p;
+}
+
+/* The model block (LZ10-packed BRRES) of villager id 0..465, or NULL when there is none. */
 const uint8_t *villager_model(int id)
 {
-    if (id < 0 || id > 465) return NULL;
-    const uint8_t *m = ac_models_bin + (size_t)id * 6180;
-    return memcmp(m + 5, "bres", 4) ? NULL : m;
+    static const uint8_t *m;
+    static size_t n;
+    if (!m) m = inflate_bundle(ac_models_z, ac_models_z_end, &n);
+    if (!m || id < 0 || (size_t)(id + 1) * 6180 > n) return NULL;
+    const uint8_t *b = m + (size_t)id * 6180;
+    return memcmp(b + 5, "bres", 4) ? NULL : b;
 }

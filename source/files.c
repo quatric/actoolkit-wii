@@ -67,7 +67,7 @@ bool write_whole(const char *path, const uint8_t *buf, size_t len)
 
 /* ---------------------------------------------------------------- browser */
 
-typedef struct { char name[64]; bool dir; long size; } ent_t;
+typedef struct { char name[256]; bool dir; long size; } ent_t;
 typedef struct { ent_t *e; int n; } dirlist_t;
 
 static int cmp_ent(const void *a, const void *b)
@@ -101,7 +101,7 @@ static bool read_dir(const char *path, dirlist_t *l)
         }
         ent_t *e = &l->e[l->n];
         snprintf(e->name, sizeof e->name, "%s", de->d_name);
-        char full[320];
+        char full[600];
         struct stat st;
         snprintf(full, sizeof full, "%s%s", path, de->d_name);
         e->dir = de->d_type == DT_DIR || (stat(full, &st) == 0 && S_ISDIR(st.st_mode));
@@ -116,7 +116,7 @@ static bool read_dir(const char *path, dirlist_t *l)
 
 bool browse_file_at(const char *title, const char *start, char *out, size_t n)
 {
-    char path[320] = "";
+    char path[600] = "";
     int rootsel[NROOTS], nr = 0;
     for (int i = 0; i < NROOTS; i++)
         if (root_ok(ROOTS[i])) rootsel[nr++] = i;
@@ -145,7 +145,7 @@ bool browse_file_at(const char *title, const char *start, char *out, size_t n)
             size_t len = strlen(path);
             if (len && path[len - 1] == '/') path[--len] = 0;
             char *slash = strrchr(path, '/');
-            if (slash && slash[-1] != ':') { slash[1] = 0; continue; }
+            if (slash) { slash[1] = 0; continue; }   /* "sd:/dir" goes to "sd:/"; "sd:" (was the drive) has none */
             if (nr > 1) { at_roots = true; continue; }
             return false;
         }

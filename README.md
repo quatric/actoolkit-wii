@@ -54,9 +54,10 @@ At start-up it checks GitHub for a newer release (B skips); **A** installs it ov
 ## Villager data
 
 The game's `pack.bin` (`Npc/Normal/Setup`, 454 villagers: vanilla and Deluxe) is built into the app, so replacing a City Folk
-villager copies the name, species, catchphrase, outfit and personality by itself, along with that villager's model data (`data/models.bin`, from `Npc/Normal/Setup/<id>.bin`, rebuilt by
-`tools/gen_models.py`). A `pack.bin` at `ACToolkit/pack.bin` on the
-SD card or USB drive (or in its root) replaces the built-in one at start-up; `tools/gen_pack.py` rebuilds `source/data_pack.c`.
+villager copies the name, species, catchphrase, outfit and personality by itself, along with that villager's model data (`data/models.bin.z`, from `Npc/Normal/Setup/<id>.bin`, rebuilt by
+`tools/gen_models.py`; its checksum is redone on the way, which the Deluxe models need). A `pack.bin` at `ACToolkit/pack.bin` on the
+SD card or USB drive (or in its root) replaces the built-in one at start-up; `tools/gen_pack.py` rebuilds `data/pack.bin.z`. Both are
+built in zlib-compressed and unpacked the first time they're needed.
 
 ## Building
 

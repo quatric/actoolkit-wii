@@ -1012,6 +1012,9 @@ bool ac_write_villager_model(ac_save_t *s, int slot, const uint8_t *model)
     size_t base = villager_off(s, slot);
     if (!ac_in_range(s, base, 0x1824)) return false;
     memcpy(s->data + base, model, 0x1824);
+    /* the block ends in a CRC32 (DLC seed) of the rest, which the game checks: the Deluxe mod's blocks carry a wrong
+     * one, and a villager whose model fails it is drawn with broken palettes and textures */
+    ac_w32(s, base + 0x1820, crc_stream(s, base, base + 0x1820, CRC_SEED_DLC));
     s->modified = true;
     return true;
 }

@@ -14,7 +14,7 @@ CFLAGS   = -g -O2 -Wall $(MACHDEP) $(INCLUDE)
 ASFLAGS  = -g $(MACHDEP) -Wa,-I$(dir $(OUTPUT))data
 CXXFLAGS = $(CFLAGS)
 LDFLAGS  = -g $(MACHDEP) -Wl,-Map,$(notdir $@).map
-LIBS     := -lwiiupdate -lwiiosk -linput-wii -lwiikeyboard -lfat -lwiiuse -lbte -logc -lm
+LIBS     := -lwiiupdate -lwiiosk -linput-wii -lwiikeyboard -lfat -lwiiuse -lbte -logc -lz -lm
 LIBDIRS  := $(CURDIR)/libs/libwiiupdate $(CURDIR)/libs/libwiiosk $(CURDIR)/libs/libwiiinput
 
 ifneq ($(BUILD),$(notdir $(CURDIR)))
@@ -58,7 +58,7 @@ DEPENDS := $(OFILES:.o=.d)
 
 $(OUTPUT).dol: $(OUTPUT).elf
 $(OUTPUT).elf: $(OFILES)
-modeldata.o: $(dir $(OUTPUT))data/models.bin
+modeldata.o: $(dir $(OUTPUT))data/models.bin.z $(dir $(OUTPUT))data/pack.bin.z
 
 -include $(DEPENDS)
 

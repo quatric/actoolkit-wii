@@ -7,7 +7,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install libogc2
-        run: dkp-pacman -Syu --noconfirm libogc2 || true
+        run: dkp-pacman -Syu --noconfirm libogc2 ppc-zlib || true
       - name: Build
         run: |
           export DEVKITPRO=/opt/devkitpro DEVKITPPC=/opt/devkitpro/devkitPPC

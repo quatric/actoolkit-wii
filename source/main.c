@@ -21,8 +21,6 @@ static ac_save_t g_save;
 static src_t g_src;
 static int g_chn;
 static mc_save_t g_mc;
-extern const uint8_t ac_pack_bin[];
-extern const size_t ac_pack_bin_len;
 static const uint8_t *g_pack;   /* the built-in pack.bin, or one read from the drive (heap, g_pack_heap) */
 static bool g_pack_heap;
 static size_t g_packlen;
@@ -148,9 +146,8 @@ static bool pack_auto(void)
     }
     static const char *const roots[] = { "sd:/pack.bin", "usb:/pack.bin", "sd:/apps/actoolkit-wii/pack.bin", "sd:/Npc/Normal/Setup/pack.bin" };
     for (unsigned i = 0; i < sizeof roots / sizeof *roots; i++) if (pack_set(roots[i], false)) return true;
-    g_pack = ac_pack_bin;
-    g_packlen = ac_pack_bin_len;
-    return true;
+    g_pack = bundled_pack(&g_packlen);
+    return g_pack != NULL;
 }
 
 static void load_pack(void)
@@ -231,7 +228,9 @@ static void show_changes(void)
     char m[700];
     size_t o = 0, n = 0;
     if (!g_orig || g_origlen != g_save.len) { ui_message("What changed", "No original to compare with."); return; }
+    bool mod = g_save.modified;
     ac_prepare(&g_save);
+    g_save.modified = mod;   /* refreshing the checksums to compare isn't an edit */
     for (size_t i = 0; i < g_save.len;) {
         if (g_save.data[i] == g_orig[i]) { i++; continue; }
         size_t a = i, last = i;
@@ -268,7 +267,15 @@ static void save_as(void)
     snprintf(name, sizeof name, "%s", ac_is_accf(&g_save) ? "RVFOREST.DAT" : g_save.container == CT_GC_RAW ? "save.bin" : "save.gci");
     if (!ui_text("File name (saved in ACToolkit/)", name, 30) || !name[0]) return;
     snprintf(path, sizeof path, "%s/%s", dir, name);
+    /* a NAND or memory card save keeps saving to where it came from, and stays unsaved there */
+    char keep[sizeof g_save.path];
+    bool mod = g_save.modified;
+    memcpy(keep, g_save.path, sizeof keep);
     if (ac_save(&g_save, path)) {
+        if (g_src == SRC_NAND || g_src == SRC_CARD) {
+            memcpy(g_save.path, keep, sizeof keep);
+            g_save.modified = mod;
+        }
         char m[300];
         snprintf(m, sizeof m, "Saved to\n%s", path);
         ui_message("Save as", m);
@@ -312,6 +319,7 @@ static void restore_backup(void)
     int d = ui_menu(accf ? "Restore this backup" : "Restore this backup", accf ? dest_accf : dest_gc, 2, 0);
     if (d < 0) { ac_free(&t); return; }
     if (d == 1) {   /* an editable copy; Save as... puts it somewhere */
+        if (g_src != SRC_NONE && g_save.modified && !ui_confirm("Unsaved changes", "Close the open save without saving?")) { ac_free(&t); return; }
         t.path[0] = 0;
         opened(&t, SRC_DATABIN);
         return;
@@ -331,6 +339,9 @@ static void restore_backup(void)
         ac_free(&t);
         return;
     }
+    /* the card holds the .gci (header + data): a .gcs carries one after its 0x110 byte header, a raw 2 MB image doesn't */
+    size_t gci_at = t.container == CT_GCS ? 0x110 : 0;
+    if (t.container == CT_GC_RAW) { ac_free(&t); ui_message("Restore", "A raw 2 MB card image can't be written over a single save. Open it in the editor and use Save as... instead."); return; }
     static const char *const slots[] = { "Memory Card Slot A", "Memory Card Slot B" };
     int chn = ui_menu("Memory card", slots, 2, 0);
     if (chn < 0) { ac_free(&t); return; }
@@ -356,7 +367,7 @@ static void restore_backup(void)
         snprintf(g_note, sizeof g_note, "The replaced save was backed up to\n%s", bk);
     }
     const char *err = "";
-    if (!mc_write_gci(chn, &list[r], t.data, t.len, &err)) ui_message("Restore", err);
+    if (!mc_write_gci(chn, &list[r], t.data + gci_at, t.len - gci_at, &err)) ui_message("Restore", err);
     else { snprintf(m, sizeof m, "Restored.\n\n%s", g_note); ui_message("Restore", m); }
     ac_free(&t);
 }
