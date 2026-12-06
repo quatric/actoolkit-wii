@@ -35,7 +35,11 @@ Everything the Linux version edits, on a controller:
 * **Villagers**: 10 slots (City Folk), 15 and the islander(s) (GC), 210 + 244 ACCF and 311 + 33 GC villagers, catchphrase, personality, outfit, room;
   on City Folk also the name (every language that matches), birthday, the wallpaper and flooring the house shows now,
   the three gift furniture slots and whether they just moved in or are frozen (from NPC_Tool 0.4b by DsPet); load `pack.bin` to copy a villager's full identity into a slot like the Linux version
-* **Stalk market**, **museum**, **DLC** (256 BITM slots: import, create, clone, clear)
+* **Stalk market**, **museum**, **DLC** (256 BITM slots: import, create, clone, clear; **-** puts any of
+  the 94 official DLC items, or all of them, into the slot Nintendo sent each to: the 91 WiiConnect24 items plus the never
+  sent blue and yellow Pikmin and red headgear, from ACCF-DLC-Preservation, `tools/dlc_items/`, `tools/gen_dlc_items.py`).
+  These items are named by their real codes everywhere (a DLC item's code is 0x9000 + 4 * its id, so the sporty wall is
+  0xA130) and listed in the item picker under "special"
 * **Tools**: checksum check, slot analyzer, e+ <-> Animal Crossing conversion
 
 Checksums (CRC32 regions on ACCF, the 16-bit sum on GC) are recalculated on every save and GC saves are written twice, as the
@@ -105,7 +109,7 @@ from a checkout of the Linux version's Python databases (English names, ASCII on
 [ACToolkit (Linux)](https://github.com/imcynic/actoolkit-linux) by imcynic (MIT), itself from the original
 [ACToolkit 1.3](https://github.com/mattgj/actoolkit) Delphi source (town tasks, town and acre layout files, the town map
 layout), [ACSE](https://github.com/Cuyler36/ACSE) by Cuyler36 (MIT: pattern palettes, native fruit, weather, train
-station, islands), PattView 3 by Vash (where City Folk keeps its patterns), NPC_Tool 0.4b by DsPet (City Folk villager fields), SunakazeKun and the ACCF-DLC-Preservation contributors (the official designs), with GC data from the [Animal Crossing decompilation](https://github.com/practice-1/ac-decomp), Nika (GC items and
+station, islands), PattView 3 by Vash (where City Folk keeps its patterns), NPC_Tool 0.4b by DsPet (City Folk villager fields), SunakazeKun and the ACCF-DLC-Preservation contributors (the official designs and DLC items), with GC data from the [Animal Crossing decompilation](https://github.com/practice-1/ac-decomp), Nika (GC items and
 NPCs) and FinalHaunt (Deluxe mod references). `source/aes.*`, `sha1.*`, `md5.*`, the data.bin layout and the memory-card
 code come from [GodModeWii](https://github.com/quatric/GodModeWii), which is GPL-3.0, so this project is too.
 `libs/` bundles libwiiinput (controllers, keyboard, mouse; AGPL-3.0), libwiiosk (on-screen keyboard; zlib) and libwiiupdate

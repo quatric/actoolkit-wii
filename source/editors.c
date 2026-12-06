@@ -1441,6 +1441,45 @@ static void dlc_edit(ac_save_t *s, int slot)
     }
 }
 
+/* The 94 official items (91 sent over WiiConnect24, 3 never sent), each into the slot Nintendo used for it */
+static void odlc_row(int i, char *out, size_t n, void *ctx)
+{
+    ac_save_t *s = ctx;
+    if (i == 0) { snprintf(out, n, "All of them (into free official slots)"); return; }
+    const official_dlc_item_t *d = &official_dlc_items[i - 1];
+    bool here = ac_dlc_valid(s, d->slot) && ac_dlc_item_code(s, d->slot) == d->code;
+    snprintf(out, n, "%-22s %04X  slot %3d%s", d->name, d->code, d->slot, here ? "  (in the save)" : ac_dlc_valid(s, d->slot) ? "  (slot used)" : "");
+}
+static bool odlc_put(ac_save_t *s, int i, bool ask)
+{
+    const official_dlc_item_t *d = &official_dlc_items[i];
+    const uint8_t *b = official_dlc_item(i);
+    if (!b) return false;
+    if (ac_dlc_valid(s, d->slot) && ac_dlc_item_code(s, d->slot) == d->code) return true;
+    int slot = d->slot;
+    if (ac_dlc_valid(s, slot)) {   /* another item has its slot: only on request, else the first free one */
+        if (!ask) return false;
+        slot = ui_confirm("Slot in use", "Its official slot holds another item. Replace that one? (No: use the first free slot)") ? slot
+                                                                                                                         : ac_find_empty_dlc_slot(s);
+        if (slot < 0) return false;
+    }
+    return ac_import_dlc(s, slot, b, 0x2000);
+}
+static void dlc_official(ac_save_t *s)
+{
+    static int cur;
+    int r = ui_list("Official DLC items", official_dlc_item_count + 1, odlc_row, s, cur, "A: Put in the save  B: Back", 0, NULL);
+    if (r < 0) return;
+    cur = r;
+    char m[96];
+    if (r == 0) {
+        int n = 0;
+        for (int i = 0; i < official_dlc_item_count; i++) n += odlc_put(s, i, false);
+        snprintf(m, sizeof m, "%d of %d official items are in the save now.", n, official_dlc_item_count);
+    } else snprintf(m, sizeof m, odlc_put(s, r - 1, true) ? "Added. +: Catalog marks it for the players." : "Not added (no free slot, or it couldn't be unpacked).");
+    ui_message("Official DLC items", m);
+}
+
 void ed_dlc(ac_save_t *s)
 {
     if (!s->prof.has_dlc) { ui_message("DLC", "Only City Folk saves have downloadable content."); return; }
@@ -1448,11 +1487,12 @@ void ed_dlc(ac_save_t *s)
     for (;;) {
         u32 key;
         char hint[100];
-        snprintf(hint, sizeof hint, "A:Edit 1:Import .bin 2:New +:Catalog (%d used)", ac_dlc_count(s));
-        int r = ui_list("Downloadable content", DLC_SLOT_COUNT, dlc_row, s, cur, hint, UI_ONE | UI_TWO | UI_PLUS, &key);
+        snprintf(hint, sizeof hint, "A:Edit 1:Import 2:New -:Official +:Catalog (%d used)", ac_dlc_count(s));
+        int r = ui_list("Downloadable content", DLC_SLOT_COUNT, dlc_row, s, cur, hint, UI_ONE | UI_TWO | UI_PLUS | UI_MINUS, &key);
         if (r < 0) return;
         cur = r;
-        if (key & UI_ONE) {
+        if (key & UI_MINUS) dlc_official(s);
+        else if (key & UI_ONE) {
             char path[320];
             if (!browse_file("Pick a DLC .bin", path, sizeof path)) continue;
             size_t len;

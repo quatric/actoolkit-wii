@@ -23,6 +23,11 @@ extern const int species_count;
 typedef struct { const char *name, *language; } official_design_t;
 extern const official_design_t official_designs[];
 extern const int official_design_count;
+/* the official City Folk DLC items (data_dlc_items.c, BITMs in data/dlc_items.bin.z, tools/gen_dlc_items.py):
+ * slot is the DLC slot Nintendo sent each to, code its item code */
+typedef struct { const char *name; int slot; uint16_t code; } official_dlc_item_t;
+extern const official_dlc_item_t official_dlc_items[];
+extern const int official_dlc_item_count;
 extern const char *const personality_names[];
 extern const int personality_count;
 extern const accf_npc_t accf_vanilla_npcs[];

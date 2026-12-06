@@ -61,6 +61,15 @@ int main(void)
         ac_set_villager_gifts(s, 4, g);
         assert(ac_u16(s, b + 0x2FFE) == 0x2222 && ac_get_villager_state(s, 4) == 0);
     }
+    {   /* an official DLC item (preserved BITM) lands in its slot with its real code: 0x9000 + 4 * id = 0xA130 */
+        FILE *f = fopen("tools/dlc_items/sporty wall.bitm", "rb");
+        static uint8_t b[0x2000];
+        assert(f && fread(b, 1, sizeof b, f) == sizeof b);
+        fclose(f);
+        assert(!ac_dlc_valid(s, 0) && ac_import_dlc(s, 0, b, sizeof b));
+        assert(ac_dlc_valid(s, 0) && ac_dlc_item_code(s, 0) == 0xA130 && ac_find_empty_dlc_slot(s) == 1);
+        ac_clear_dlc_slot(s, 0);
+    }
     assert(ac_is_accf(s));
     ac_set_wallet(s, 0, 12345);
     assert(ac_get_wallet(s, 0) == 12345);

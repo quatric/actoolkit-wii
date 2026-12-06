@@ -28,6 +28,14 @@ static const gc_item_name_t *find_gc(int code)
     return NULL;
 }
 
+/* the official DLC items: not in the game's own item list, so named from their BITM (item code 0x9000 + 4 * id) */
+static const official_dlc_item_t *find_dlc(int code)
+{
+    for (int i = 0; i < official_dlc_item_count; i++)
+        if (official_dlc_items[i].code == (code & ~3)) return &official_dlc_items[i];
+    return NULL;
+}
+
 const char *ac_item_name(const ac_save_t *s, int code, char *tmp, size_t n)
 {
     if (ac_is_gc(s)) {
@@ -36,6 +44,8 @@ const char *ac_item_name(const ac_save_t *s, int code, char *tmp, size_t n)
     } else {
         const item_name_t *a = find_accf(code);
         if (a) return a->name;
+        const official_dlc_item_t *d = find_dlc(code);
+        if (d) return d->name;
     }
     snprintf(tmp, n, "(unknown 0x%04X)", code & 0xFFFF);
     return tmp;
@@ -91,7 +101,7 @@ static void refilter(pick_t *p, int cat, const char *q)
 bool pick_item(const ac_save_t *s, const char *title, int cur, int *out)
 {
     pick_t p = { .s = s };
-    int cap = (ac_is_gc(s) ? gc_item_count : accf_item_count) + 2;
+    int cap = (ac_is_gc(s) ? gc_item_count : accf_item_count + official_dlc_item_count) + 2;
     p.all = malloc(cap * sizeof(entry_t));
     p.shown = malloc(cap * sizeof(int));
     if (!p.all || !p.shown) { free(p.all); free(p.shown); return false; }
@@ -99,6 +109,11 @@ bool pick_item(const ac_save_t *s, const char *title, int cur, int *out)
         for (int i = 0; i < gc_item_count; i++) p.all[p.nall++] = (entry_t){ gc_items[i].code, 0, gc_items[i].name };
     } else {
         for (int i = 0; i < accf_item_count; i++) p.all[p.nall++] = (entry_t){ accf_items[i].code, accf_items[i].cat, accf_items[i].name };
+        int special = 0;
+        for (int c = 0; c < accf_category_count; c++) if (!strcmp(accf_category_names[c], "special")) special = c;
+        for (int i = 0; i < official_dlc_item_count; i++)
+            if (!find_accf(official_dlc_items[i].code))
+                p.all[p.nall++] = (entry_t){ official_dlc_items[i].code, special, official_dlc_items[i].name };
     }
     int cat = -1;
     char q[24] = "";
