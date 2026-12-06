@@ -1112,23 +1112,31 @@ static void villager_menu(ac_save_t *s, int slot, const uint8_t *pack, size_t pa
 {
     static const char *const PERS[] = { "Lazy", "Jock", "Cranky", "Normal", "Peppy", "Snooty" };
     for (;;) {
-        char t[40], cp[64], line[6][96];
+        char t[40], cp[64], nm[40], line[6][96];
         int id = ac_get_resident_id(s, slot);
         ac_get_villager_catchphrase(s, slot, cp, sizeof cp);
         snprintf(line[0], sizeof line[0], "Villager: %04X %s", id, ac_npc_name(s, id, t, sizeof t));
         snprintf(line[1], sizeof line[1], "Catchphrase: %s", cp);
         snprintf(line[2], sizeof line[2], "Personality: %s", ac_get_villager_personality(s, slot) < 6 ? PERS[ac_get_villager_personality(s, slot)] : "?");
-        const char *m[10];
-        int n = 0;
-        m[n++] = line[0];
-        m[n++] = line[1];
-        m[n++] = line[2];
-        m[n++] = "Shirt";
-        if (ac_supports_villager_room(s)) { m[n++] = "Umbrella"; m[n++] = "Wallpaper"; m[n++] = "Flooring"; m[n++] = "K.K. song"; m[n++] = "Furniture"; }
-        char title[40];
-        snprintf(title, sizeof title, "Villager slot %d", slot + 1);
+        int bm = 0, bd = 0, st = ac_get_villager_state(s, slot);
+        bool accf = ac_get_villager_birthday(s, slot, &bm, &bd);
+        ac_get_villager_name(s, slot, nm, sizeof nm);
+        snprintf(line[3], sizeof line[3], "Name: %s", nm);
+        snprintf(line[4], sizeof line[4], "Birthday: %d/%d", bm, bd);
+        const char *m[14];
+        int n = 0, act[14];
+#define ADD(label, a) (m[n] = (label), act[n++] = (a))
+        ADD(line[0], 0); ADD(line[1], 1); ADD(line[2], 2);
+        if (accf) { ADD(line[3], 9); ADD(line[4], 10); }
+        ADD("Shirt", 3);
+        if (ac_supports_villager_room(s)) { ADD("Umbrella", 4); ADD("Wallpaper", 5); ADD("Flooring", 6); ADD("K.K. song", 7); ADD("Furniture", 8); }
+        if (accf) ADD("Gift furniture (3)", 11);
+#undef ADD
+        char title[64];
+        snprintf(title, sizeof title, "Villager slot %d%s", slot + 1, st == 0xC0 ? " (just moved in)" : st == 0x80 ? " (frozen: moved away)" : "");
         int r = ui_menu(title, m, n, 0);
         if (r < 0) return;
+        r = act[r];
         if (r == 0) {
             int nid;
             if (!pick_npc(s, id, &nid)) continue;
@@ -1157,6 +1165,14 @@ static void villager_menu(ac_save_t *s, int slot, const uint8_t *pack, size_t pa
         else if (r == 8) {
             uint16_t v[11];
             if (ac_get_villager_furniture(s, slot, v) && edit_slots(s, "Villager furniture", v, 11, 1)) ac_set_villager_furniture(s, slot, v);
+        } else if (r == 9) {
+            if (ui_text("Name (every language that matches it changes too)", nm, 8) && nm[0]) ac_set_villager_name(s, slot, nm);
+        } else if (r == 10) {
+            int64_t mo = bm >= 1 && bm <= 12 ? bm : 1, dy = bd >= 1 && bd <= 31 ? bd : 1;
+            if (ui_number("Birthday", "Month", &mo, 1, 12) && ui_number("Birthday", "Day", &dy, 1, 31)) ac_set_villager_birthday(s, slot, mo, dy);
+        } else if (r == 11) {
+            uint16_t v[3];
+            if (ac_get_villager_gifts(s, slot, v) && edit_slots(s, "Gift furniture", v, 3, 1)) ac_set_villager_gifts(s, slot, v);
         }
     }
 }

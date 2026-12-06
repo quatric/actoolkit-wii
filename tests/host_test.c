@@ -43,6 +43,24 @@ int main(void)
         assert(ac_u16(s, 0x6DE6C + 2 * 0x15C0 + 1 * 0x458 + 0x200) == 0x1234);
         assert(ac_get_house_room(s, 2, 3, room) == 256 && room[0] == 0x1234);
     }
+    {   /* NPC_Tool 0.4b's villager fields: rename (matching languages + second array), birthday, current room, gifts */
+        size_t b = 0x21B20 + 4 * 0x3040;
+        ac_write_utf16(s, b + 0x1846, "Bob", 8, 18);          /* JPN differs */
+        for (int i = 1; i < 7; i++) ac_write_utf16(s, b + 0x1846 + i * 18, "Rex", 8, 18);
+        ac_write_utf16(s, b + 0x1846 + 4 * 18, "Rexou", 8, 18);  /* FRA differs */
+        ac_set_villager_name(s, 4, "Mia");
+        ac_get_villager_name(s, 4, buf, sizeof buf);
+        assert(!strcmp(buf, "Mia") && s->data[b + 0x1847] == 'B' && s->data[b + 0x1846 + 4 * 18 + 1] == 'R');
+        assert(s->data[b + 0x2278 + 2 * 18 + 1] == 'M' && s->data[b + 0x2278 + 4 * 18 + 1] == 0);
+        int m, d;
+        ac_set_villager_birthday(s, 4, 12, 25);
+        assert(ac_get_villager_birthday(s, 4, &m, &d) && m == 12 && d == 25 && s->data[b + 0x19B3] == 12);
+        ac_set_villager_item(s, 4, 2, 0x2701);
+        assert(ac_u16(s, b + 0x182A) == 0x2701 && ac_u16(s, b + 0x3004) == 0x2701);
+        uint16_t g[3] = { 0x1111, 0x2222, 0xFFF1 };
+        ac_set_villager_gifts(s, 4, g);
+        assert(ac_u16(s, b + 0x2FFE) == 0x2222 && ac_get_villager_state(s, 4) == 0);
+    }
     assert(ac_is_accf(s));
     ac_set_wallet(s, 0, 12345);
     assert(ac_get_wallet(s, 0) == 12345);

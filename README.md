@@ -28,7 +28,8 @@ Everything the Linux version edits, on a controller:
 * **Shops and storage**: lost & found, recycle bin, Nook's store
 * **Houses**: every room of every house
 * **Villagers**: 10 slots (City Folk), 15 and the islander(s) (GC), 210 + 244 ACCF and 311 + 33 GC villagers, catchphrase, personality, outfit, room;
-  load `pack.bin` to copy a villager's full identity into a slot like the Linux version
+  on City Folk also the name (every language that matches), birthday, the wallpaper and flooring the house shows now,
+  the three gift furniture slots and whether they just moved in or are frozen (from NPC_Tool 0.4b by DsPet); load `pack.bin` to copy a villager's full identity into a slot like the Linux version
 * **Stalk market**, **museum**, **DLC** (256 BITM slots: import, create, clone, clear)
 * **Tools**: checksum check, slot analyzer, e+ <-> Animal Crossing conversion
 
@@ -99,7 +100,7 @@ from a checkout of the Linux version's Python databases (English names, ASCII on
 [ACToolkit (Linux)](https://github.com/imcynic/actoolkit-linux) by imcynic (MIT), itself from the original
 [ACToolkit 1.3](https://github.com/mattgj/actoolkit) Delphi source (town tasks, town and acre layout files, the town map
 layout), [ACSE](https://github.com/Cuyler36/ACSE) by Cuyler36 (MIT: pattern palettes, native fruit, weather, train
-station, islands), PattView 3 by Vash (where City Folk keeps its patterns), with GC data from the [Animal Crossing decompilation](https://github.com/practice-1/ac-decomp), Nika (GC items and
+station, islands), PattView 3 by Vash (where City Folk keeps its patterns), NPC_Tool 0.4b by DsPet (City Folk villager fields), with GC data from the [Animal Crossing decompilation](https://github.com/practice-1/ac-decomp), Nika (GC items and
 NPCs) and FinalHaunt (Deluxe mod references). `source/aes.*`, `sha1.*`, `md5.*`, the data.bin layout and the memory-card
 code come from [GodModeWii](https://github.com/quatric/GodModeWii), which is GPL-3.0, so this project is too.
 `libs/` bundles libwiiinput (controllers, keyboard, mouse; AGPL-3.0), libwiiosk (on-screen keyboard; zlib) and libwiiupdate

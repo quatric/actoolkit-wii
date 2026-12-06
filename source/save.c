@@ -1131,7 +1131,12 @@ enum { PK_SHIRT = 0x02, PK_FLOOR = 0x04, PK_WALL = 0x06, PK_UMBRELLA = 0x08, PK_
        PK_NAMES = 0x22, PK_CATCH = 0xB2, PK_TAIL = 0x18E, PK_PERS = 0x196 };
 /* the first of the villager's worn / held items: the shirt the game actually draws */
 #define VO_WEAR 0x2FFA
-enum { VO_NAMES = 0x1858, VO_CATCH = 0x18EC, VO_TAIL = 0x19B2, VO_NAMES2 = 0x2278 };
+/* what the villager has now (the pack entry's own copies are only the defaults), as NPC_Tool 0.4b reads them: three
+ * gift furniture slots, then the wallpaper and the flooring the house shows */
+enum { VO_GIFTS = 0x2FFC, VO_CUR_WALL = 0x3004, VO_CUR_FLOOR = 0x3006, VO_STATE = 0x3030 };
+/* names: 7 languages (JPN, US, GER, ITA, FRA, SPA, UK) of 9 UTF-16 chars, US first used; birthday month, day */
+enum { VO_NAMES = 0x1858, VO_LANG_NAMES = 0x1846, VO_CATCH = 0x18EC, VO_TAIL = 0x19B2, VO_NAMES2 = 0x2278,
+       VO_BMONTH = 0x19B3, VO_BDAY = 0x19B4 };
 
 bool ac_write_villager_template(ac_save_t *s, int slot, int npc_id, const uint8_t *pk, size_t n)
 {
@@ -1156,6 +1161,10 @@ bool ac_write_villager_template(ac_save_t *s, int slot, int npc_id, const uint8_
     memcpy(s->data + base + VO_WEAR, pk + PK_SHIRT, 2);
     if (pr->v_carpet >= 0) memcpy(s->data + base + pr->v_carpet, pk + PK_FLOOR, 2);
     if (pr->v_wallpaper >= 0) memcpy(s->data + base + pr->v_wallpaper, pk + PK_WALL, 2);
+    /* the house shows the current wallpaper and flooring, and the old resident's gifts must go (NPC_Tool does both) */
+    memcpy(s->data + base + VO_CUR_WALL, pk + PK_WALL, 2);
+    memcpy(s->data + base + VO_CUR_FLOOR, pk + PK_FLOOR, 2);
+    for (int i = 0; i < 3; i++) ac_w16(s, base + VO_GIFTS + i * 2, 0xFFF1);
     if (pr->v_umbrella >= 0) memcpy(s->data + base + pr->v_umbrella, pk + PK_UMBRELLA, 2);
     if (pr->v_furniture >= 0) memcpy(s->data + base + pr->v_furniture, pk + PK_FURNITURE, 22);
     if (pr->v_kk_song >= 0) memcpy(s->data + base + pr->v_kk_song, pk + PK_KK, 2);
@@ -1217,8 +1226,61 @@ void ac_set_villager_item(ac_save_t *s, int slot, int field, int v)
 {
     int o = vfield(s, field);
     if (o >= 0) ac_w16(s, villager_off(s, slot) + o, v);
-    if (field == 0 && ac_is_accf(s) && ac_in_range(s, villager_off(s, slot) + VO_WEAR, 2))
-        ac_w16(s, villager_off(s, slot) + VO_WEAR, v);   /* what the villager is wearing */
+    if (!ac_is_accf(s)) return;
+    /* what the villager is wearing, and what the house shows: the fields above are only the defaults */
+    int cur = field == 0 ? VO_WEAR : field == 2 ? VO_CUR_WALL : field == 3 ? VO_CUR_FLOOR : -1;
+    if (cur >= 0 && ac_in_range(s, villager_off(s, slot) + cur, 2)) ac_w16(s, villager_off(s, slot) + cur, v);
+}
+
+int ac_get_villager_gifts(const ac_save_t *s, int slot, uint16_t out[3])
+{
+    return ac_is_accf(s) ? get_u16s(s, villager_off(s, slot) + VO_GIFTS, 3, 2, out) : 0;
+}
+void ac_set_villager_gifts(ac_save_t *s, int slot, const uint16_t items[3])
+{
+    if (!ac_is_accf(s)) return;
+    for (int i = 0; i < 3; i++) ac_w16(s, villager_off(s, slot) + VO_GIFTS + i * 2, items[i]);
+}
+
+bool ac_get_villager_birthday(const ac_save_t *s, int slot, int *month, int *day)
+{
+    if (!ac_is_accf(s)) return false;
+    *month = ac_u8(s, villager_off(s, slot) + VO_BMONTH);
+    *day = ac_u8(s, villager_off(s, slot) + VO_BDAY);
+    return true;
+}
+void ac_set_villager_birthday(ac_save_t *s, int slot, int month, int day)
+{
+    if (!ac_is_accf(s) || month < 1 || month > 12 || day < 1 || day > 31) return;
+    ac_w8(s, villager_off(s, slot) + VO_BMONTH, month);
+    ac_w8(s, villager_off(s, slot) + VO_BDAY, day);
+}
+
+void ac_get_villager_name(const ac_save_t *s, int slot, char *out, size_t n)
+{
+    if (!ac_is_accf(s)) { if (n) out[0] = 0; return; }
+    ac_read_utf16(s, villager_off(s, slot) + VO_NAMES, 18, out, n);
+}
+/* NPC_Tool's rename: every language's name that matches the US one changes, with its copy in the second name array */
+void ac_set_villager_name(ac_save_t *s, int slot, const char *name)
+{
+    if (!ac_is_accf(s) || !name[0]) return;
+    size_t b = villager_off(s, slot);
+    if (!ac_in_range(s, b + VO_NAMES2, 8 * 18)) return;
+    uint8_t old[18];
+    memcpy(old, s->data + b + VO_NAMES, 18);
+    for (int i = 0; i < 7; i++) {
+        size_t o = b + VO_LANG_NAMES + i * 18;
+        if (memcmp(s->data + o, old, 18)) continue;
+        ac_write_utf16(s, o, name, 8, 18);
+        ac_write_utf16(s, b + VO_NAMES2 + i * 18, name, 8, 18);
+    }
+}
+
+/* 0 living here, 0xC0 just moved in, 0x80 frozen (gone, kept for the move-back), as NPC_Tool's town summary says */
+int ac_get_villager_state(const ac_save_t *s, int slot)
+{
+    return ac_is_accf(s) ? ac_u8(s, villager_off(s, slot) + VO_STATE) : -1;
 }
 int ac_get_villager_furniture(const ac_save_t *s, int slot, uint16_t out[11])
 {

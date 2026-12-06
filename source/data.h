@@ -6,7 +6,6 @@
 
 typedef struct { uint16_t code; uint8_t cat; const char *name; } item_name_t;
 typedef struct { uint16_t code; const char *name; } gc_item_name_t;
-typedef struct { uint16_t code; int price; const char *name; const char *category; } deluxe_item_t;
 typedef struct {
     uint16_t id; const char *name; uint8_t species, personality, birth_month, birth_day; const char *catchphrase;
 } accf_npc_t;
@@ -18,8 +17,6 @@ extern const item_name_t accf_items[];
 extern const int accf_item_count;
 extern const gc_item_name_t gc_items[];
 extern const int gc_item_count;
-extern const deluxe_item_t deluxe_items[];
-extern const int deluxe_item_count;
 extern const char *const species_names[];
 extern const int species_count;
 extern const char *const personality_names[];

@@ -17,16 +17,6 @@ static const item_name_t *find_accf(int code)
     }
     return NULL;
 }
-static const deluxe_item_t *find_deluxe(int code)
-{
-    int lo = 0, hi = deluxe_item_count - 1;
-    while (lo <= hi) {
-        int m = (lo + hi) / 2;
-        if (deluxe_items[m].code == code) return &deluxe_items[m];
-        if (deluxe_items[m].code < code) lo = m + 1; else hi = m - 1;
-    }
-    return NULL;
-}
 static const gc_item_name_t *find_gc(int code)
 {
     int lo = 0, hi = gc_item_count - 1;
@@ -46,8 +36,6 @@ const char *ac_item_name(const ac_save_t *s, int code, char *tmp, size_t n)
     } else {
         const item_name_t *a = find_accf(code);
         if (a) return a->name;
-        const deluxe_item_t *d = find_deluxe(code);
-        if (d) return d->name;
     }
     snprintf(tmp, n, "(unknown 0x%04X)", code & 0xFFFF);
     return tmp;
@@ -103,7 +91,7 @@ static void refilter(pick_t *p, int cat, const char *q)
 bool pick_item(const ac_save_t *s, const char *title, int cur, int *out)
 {
     pick_t p = { .s = s };
-    int cap = (ac_is_gc(s) ? gc_item_count : accf_item_count + deluxe_item_count) + 2;
+    int cap = (ac_is_gc(s) ? gc_item_count : accf_item_count) + 2;
     p.all = malloc(cap * sizeof(entry_t));
     p.shown = malloc(cap * sizeof(int));
     if (!p.all || !p.shown) { free(p.all); free(p.shown); return false; }
@@ -111,8 +99,6 @@ bool pick_item(const ac_save_t *s, const char *title, int cur, int *out)
         for (int i = 0; i < gc_item_count; i++) p.all[p.nall++] = (entry_t){ gc_items[i].code, 0, gc_items[i].name };
     } else {
         for (int i = 0; i < accf_item_count; i++) p.all[p.nall++] = (entry_t){ accf_items[i].code, accf_items[i].cat, accf_items[i].name };
-        for (int i = 0; i < deluxe_item_count; i++)
-            if (!find_accf(deluxe_items[i].code)) p.all[p.nall++] = (entry_t){ deluxe_items[i].code, 0, deluxe_items[i].name };
     }
     int cat = -1;
     char q[24] = "";

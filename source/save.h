@@ -253,6 +253,14 @@ void ac_set_villager_item(ac_save_t *s, int slot, int field, int v);
 int ac_get_villager_furniture(const ac_save_t *s, int slot, uint16_t out[11]);
 void ac_set_villager_furniture(ac_save_t *s, int slot, const uint16_t items[11]);
 bool ac_supports_villager_room(const ac_save_t *s);
+/* City Folk only: the three gift furniture slots, birthday, name (all languages that match), move-in state */
+int ac_get_villager_gifts(const ac_save_t *s, int slot, uint16_t out[3]);
+void ac_set_villager_gifts(ac_save_t *s, int slot, const uint16_t items[3]);
+bool ac_get_villager_birthday(const ac_save_t *s, int slot, int *month, int *day);
+void ac_set_villager_birthday(ac_save_t *s, int slot, int month, int day);
+void ac_get_villager_name(const ac_save_t *s, int slot, char *out, size_t n);
+void ac_set_villager_name(ac_save_t *s, int slot, const char *name);
+int ac_get_villager_state(const ac_save_t *s, int slot);   /* -1: not stored */
 
 /* ---- stalk market ---- */
 uint32_t ac_get_turnip_buy(const ac_save_t *s);

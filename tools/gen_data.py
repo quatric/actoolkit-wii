@@ -52,11 +52,8 @@ with open(out / "data_gc_items.c", "w") as f:
     for code in sorted(gc_items_db.GC_ITEMS):
         f.write("{0x%04X,%s},\n" % (code, cstr(gc_items_db.GC_ITEMS[code])))
     f.write("};\nconst int gc_item_count = %d;\n" % len(gc_items_db.GC_ITEMS))
-    f.write("const deluxe_item_t deluxe_items[] = {\n")
-    for code in sorted(deluxe_items.DELUXE_ITEMS):
-        v = deluxe_items.DELUXE_ITEMS[code]
-        f.write("{0x%04X,%d,%s,%s},\n" % (code, v.get("price", 0), cstr(v["name_ea"]), cstr(v.get("category", ""))))
-    f.write("};\nconst int deluxe_item_count = %d;\n" % len(deluxe_items.DELUXE_ITEMS))
+    # deluxe_items.DELUXE_ITEMS is keyed by the mod's item-info-bank index (0x044C...), not by item code: those
+    # numbers are acre and terrain codes in a save, so the table is left out
 
 # ---- villagers ----------------------------------------------------------------
 spec = {v: k for k, v in npc_data.SPECIES_NAMES.items()}
