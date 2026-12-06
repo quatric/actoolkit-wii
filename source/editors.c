@@ -717,7 +717,11 @@ static void villager_menu(ac_save_t *s, int slot, const uint8_t *pack, size_t pa
             bool real = nid != 0xFFFF && ac_is_accf(s);
             if (real && !pack_entry(pack, packlen, nid)) pack_ask(&pack, &packlen);
             const uint8_t *pe = real ? pack_entry(pack, packlen, nid) : NULL;
-            if (pe) ac_write_villager_template(s, slot, nid, pe, 408);   /* names, catchphrases, outfit, species, personality */
+            if (pe) {
+                ac_write_villager_template(s, slot, nid, pe, 408);   /* names, catchphrases, outfit, species, personality */
+                if (!ac_write_villager_model(s, slot, villager_model(nid)))
+                    ui_message("Villager data", "Written, but the game only has this villager's model on its disc, so they may still look like the old resident.");
+            }
             else {
                 ac_set_resident_id(s, slot, nid);
                 if (real) ui_message("Villager data", "Only the villager ID was written, and the game ignores that on its own. Put pack.bin in ACToolkit/ on the SD card (or load it from the main menu) and replace the villager again.");

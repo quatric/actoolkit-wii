@@ -11,6 +11,7 @@ SOURCES  := source
 INCLUDES := source
 
 CFLAGS   = -g -O2 -Wall $(MACHDEP) $(INCLUDE)
+ASFLAGS  = -g $(MACHDEP) -Wa,-I$(dir $(OUTPUT))data
 CXXFLAGS = $(CFLAGS)
 LDFLAGS  = -g $(MACHDEP) -Wl,-Map,$(notdir $@).map
 LIBS     := -lwiiupdate -lwiiosk -linput-wii -lwiikeyboard -lfat -lwiiuse -lbte -logc -lm
@@ -24,7 +25,8 @@ export DEPSDIR  := $(CURDIR)/$(BUILD)
 export LD       := $(CC)
 
 CFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
-export OFILES   := $(CFILES:.c=.o)
+SFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.S)))
+export OFILES   := $(CFILES:.c=.o) $(SFILES:.S=.o)
 export INCLUDE  := $(foreach dir,$(INCLUDES),-iquote $(CURDIR)/$(dir)) -iquote $(CURDIR)/libs/libwiiosk/source \
                    $(foreach dir,$(LIBDIRS),-I$(dir)/include) \
                    -I$(LIBOGC_INC) -I$(PORTLIBS_PATH)/ppc/include
@@ -56,6 +58,7 @@ DEPENDS := $(OFILES:.o=.d)
 
 $(OUTPUT).dol: $(OUTPUT).elf
 $(OUTPUT).elf: $(OFILES)
+modeldata.o: $(dir $(OUTPUT))data/models.bin
 
 -include $(DEPENDS)
 

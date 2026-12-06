@@ -207,6 +207,8 @@ bool ac_slot_occupied(const ac_save_t *s, int slot);
 int ac_get_resident_id(const ac_save_t *s, int slot);       /* 0xFFFF: empty */
 void ac_set_resident_id(ac_save_t *s, int slot, int npc_id);
 bool ac_write_villager_template(ac_save_t *s, int slot, int npc_id, const uint8_t *pack_entry, size_t n);
+/* A villager's own 6180-byte model block (what the game draws from) over the slot's. */
+bool ac_write_villager_model(ac_save_t *s, int slot, const uint8_t *model);
 int ac_get_villager_personality(const ac_save_t *s, int slot);
 void ac_set_villager_personality(ac_save_t *s, int slot, int v);
 void ac_get_villager_catchphrase(const ac_save_t *s, int slot, char *out, size_t n);

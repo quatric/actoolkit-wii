@@ -993,6 +993,16 @@ bool ac_write_villager_template(ac_save_t *s, int slot, int npc_id, const uint8_
     return true;
 }
 
+bool ac_write_villager_model(ac_save_t *s, int slot, const uint8_t *model)
+{
+    if (ac_is_gc(s) || slot < 0 || slot >= s->prof.villager_count || !model || memcmp(model + 5, "bres", 4)) return false;
+    size_t base = villager_off(s, slot);
+    if (!ac_in_range(s, base, 0x1824)) return false;
+    memcpy(s->data + base, model, 0x1824);
+    s->modified = true;
+    return true;
+}
+
 int ac_get_villager_personality(const ac_save_t *s, int slot) { return ac_u8(s, villager_off(s, slot) + s->prof.v_personality); }
 void ac_set_villager_personality(ac_save_t *s, int slot, int v)
 {
