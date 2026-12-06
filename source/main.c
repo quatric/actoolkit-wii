@@ -169,7 +169,9 @@ static bool nand_put(const char *nandpath, const uint8_t *data, size_t len)
         if (!write_whole(bk, old, olen) && !ui_confirm("No backup", "The backup could not be written. Write the save anyway?")) { free(old); return false; }
         snprintf(g_note, sizeof g_note, "The old save was backed up to\n%s", bk);
     } else if (!ui_confirm("No backup", "There's no SD card or USB drive to back the old save up to. Write anyway?")) { free(old); return false; }
+    bool same = olen == len;
     free(old);
+    if (!same) { ui_message("Save", "The save on the NAND is a different size from the one being written, so nothing was written."); return false; }
     if (!g_note[0]) snprintf(g_note, sizeof g_note, "No backup was made.");
     if (!nand_write(nandpath, data, len, &err)) {
         char m[200];
@@ -178,6 +180,10 @@ static bool nand_put(const char *nandpath, const uint8_t *data, size_t len)
         ui_message("Save", m);
         return false;
     }
+    uint8_t *chk = nand_read(nandpath, &olen, &e2);   /* read it back: a bad write would otherwise only show up in the game */
+    bool good = chk && olen == len && !memcmp(chk, data, len);
+    free(chk);
+    if (!good) { ui_message("Save", "The NAND didn't keep what was written (it reads back different). Restore the backup before starting the game."); return false; }
     return true;
 }
 

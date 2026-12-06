@@ -513,6 +513,18 @@ static void tile_draw(const ac_save_t *s, int x, int y, int layer, int ox, int o
     ui_fill(px, py, cell, cell, c.r, c.g, c.b);
 }
 
+/* City Folk: only plain tiles (empty, trees, weeds, rocks, patterns, flowers, items, furniture) may be painted over or
+ * painted; buildings, water, cliffs and other special codes are left alone because the game crashes without them. */
+static bool accf_plain(uint32_t c)
+{
+    return c == 0xFFF1 || (c >= 0x0001 && c <= 0x00E1 && !(c >= 0x0094 && c <= 0x009D)) || (c >= 0x9000 && c <= 0xB2E4) ||
+           (c >= 0xB2E5 && c <= 0xCE50) || (c >= 0xCE80 && c <= 0xCF54);
+}
+static bool paint_ok(const ac_save_t *s, int idx, uint32_t brush)
+{
+    return ac_is_gc(s) || (accf_plain(ac_town_item(s, idx)) && accf_plain(brush));
+}
+
 static void ed_townmap(pctx_t *c)
 {
     ac_save_t *s = c->s;
@@ -561,7 +573,10 @@ static void ed_townmap(pctx_t *c)
         }
         if (a && layer == LAYER_BURIED && !ac_is_gc(s)) {
             if (a_press) ac_toggle_buried(s, cx, cy % 16, ac_is_accf(s) ? (cy / 16) * 5 + cx / 16 : 0);
-        } else if (a && layer == LAYER_ITEMS) ac_set_town_item(s, tile_index(s, cx, cy), brush);
+        } else if (a && layer == LAYER_ITEMS) {
+            int ti = tile_index(s, cx, cy);
+            if (paint_ok(s, ti, brush)) ac_set_town_item(s, ti, brush);
+        }
     }
 }
 
