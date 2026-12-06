@@ -187,6 +187,25 @@ static bool nand_put(const char *nandpath, const uint8_t *data, size_t len)
     return true;
 }
 
+/* Lists the byte ranges that differ from the save as it was opened (checksums included once saved or prepared). */
+static void show_changes(void)
+{
+    char m[700];
+    size_t o = 0, n = 0;
+    if (!g_orig || g_origlen != g_save.len) { ui_message("What changed", "No original to compare with."); return; }
+    ac_prepare(&g_save);
+    for (size_t i = 0; i < g_save.len;) {
+        if (g_save.data[i] == g_orig[i]) { i++; continue; }
+        size_t a = i, last = i;
+        for (i++; i < g_save.len && i - last < 8; i++) if (g_save.data[i] != g_orig[i]) last = i;
+        n++;
+        if (n <= 14) o += snprintf(m + o, sizeof m - o, "%06X +%u\n", (unsigned)a, (unsigned)(last - a + 1));
+    }
+    if (!n) snprintf(m, sizeof m, "Nothing differs from the save as opened.");
+    else snprintf(m + o, sizeof m - o, "%u range(s) in all", (unsigned)n);
+    ui_message("What changed", m);
+}
+
 static bool save_nand(void)
 {
     ac_prepare(&g_save);
@@ -363,7 +382,7 @@ int main(int argc, char **argv)
         static const char *const nofile[] = { "Open a save from SD / USB", "Open City Folk from the Wii NAND", "Open from a GameCube memory card",
                                               "Load pack.bin (villager data)", "Restore a backup", "Quit" };
         static const char *const loaded[] = { "Player", "Town", "Shops and storage", "Houses", "Villagers", "Stalk market", "Collections (museum, encyclopedia)",
-                                              "Downloadable content", "Tools", "Save", "Save as...", "Back up the original save", "Restore a backup", "Open another save", "Quit" };
+                                              "Downloadable content", "Tools", "Save", "Save as...", "Back up the original save", "Restore a backup", "What changed", "Open another save", "Quit" };
         char title[160];
         if (g_src == SRC_NONE) {
             int r = ui_menu("ACToolkit for Wii", nofile, 6, 0);
@@ -377,7 +396,7 @@ int main(int argc, char **argv)
         }
         snprintf(title, sizeof title, "%s%s", g_save.prof.display_name, g_save.modified ? "  *modified*" : "");
         static int cur;
-        int r = ui_menu(title, loaded, 15, cur);
+        int r = ui_menu(title, loaded, 16, cur);
         if (r >= 0) cur = r;
         switch (r) {
         case 0: ed_player(&g_save); break;
@@ -393,10 +412,11 @@ int main(int argc, char **argv)
         case 10: save_as(); break;
         case 11: backup_original(true); break;
         case 12: restore_backup(); break;
-        case 13:
+        case 13: show_changes(); break;
+        case 14:
             if (!g_save.modified || ui_confirm("Unsaved changes", "Close this save without saving?")) unload();
             break;
-        case 14:
+        case 15:
         case -1: quit_app(); break;
         }
     }
