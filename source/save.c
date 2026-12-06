@@ -960,6 +960,8 @@ void ac_set_resident_id(ac_save_t *s, int slot, int npc_id)
 /* offsets inside a 408-byte pack.bin entry and inside an ACCF villager slot */
 enum { PK_SHIRT = 0x02, PK_FLOOR = 0x04, PK_WALL = 0x06, PK_UMBRELLA = 0x08, PK_FURNITURE = 0x0A, PK_KK = 0x20,
        PK_NAMES = 0x22, PK_CATCH = 0xB2, PK_TAIL = 0x18E, PK_PERS = 0x196 };
+/* the first of the villager's worn / held items: the shirt the game actually draws */
+#define VO_WEAR 0x2FFA
 enum { VO_NAMES = 0x1858, VO_CATCH = 0x18EC, VO_TAIL = 0x19B2, VO_NAMES2 = 0x2278 };
 
 bool ac_write_villager_template(ac_save_t *s, int slot, int npc_id, const uint8_t *pk, size_t n)
@@ -982,6 +984,7 @@ bool ac_write_villager_template(ac_save_t *s, int slot, int npc_id, const uint8_
     /* the secondary name array the game shows names from, verbatim */
     memcpy(s->data + base + VO_NAMES2, pk + PK_NAMES, 8 * 18);
     if (pr->v_shirt >= 0) memcpy(s->data + base + pr->v_shirt, pk + PK_SHIRT, 2);
+    memcpy(s->data + base + VO_WEAR, pk + PK_SHIRT, 2);
     if (pr->v_carpet >= 0) memcpy(s->data + base + pr->v_carpet, pk + PK_FLOOR, 2);
     if (pr->v_wallpaper >= 0) memcpy(s->data + base + pr->v_wallpaper, pk + PK_WALL, 2);
     if (pr->v_umbrella >= 0) memcpy(s->data + base + pr->v_umbrella, pk + PK_UMBRELLA, 2);
@@ -1042,6 +1045,8 @@ void ac_set_villager_item(ac_save_t *s, int slot, int field, int v)
 {
     int o = vfield(s, field);
     if (o >= 0) ac_w16(s, villager_off(s, slot) + o, v);
+    if (field == 0 && ac_is_accf(s) && ac_in_range(s, villager_off(s, slot) + VO_WEAR, 2))
+        ac_w16(s, villager_off(s, slot) + VO_WEAR, v);   /* what the villager is wearing */
 }
 int ac_get_villager_furniture(const ac_save_t *s, int slot, uint16_t out[11])
 {
