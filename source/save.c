@@ -827,19 +827,29 @@ int ac_house_room_size(const ac_save_t *s)
     return n > 256 ? 256 : n;
 }
 
+/* ACCF rooms are not packed after a header: floor f starts at f * room_stride and holds two 16x16 halves
+ * (room = f * 2 + half), as the Linux house editor reads them */
 static size_t room_base(const ac_save_t *s, int house, int room)
 {
-    return ac_soff(s, s->prof.house_start) + (size_t)house * s->prof.house_stride + room_hdr(s) + (size_t)room * s->prof.room_stride;
+    size_t h = ac_soff(s, s->prof.house_start) + (size_t)house * s->prof.house_stride;
+    if (ac_is_accf(s)) return h + (size_t)(room / 2) * s->prof.room_stride + (room % 2) * 0x200;
+    return h + room_hdr(s) + (size_t)room * s->prof.room_stride;
+}
+
+static bool room_ok(const ac_save_t *s, int house, int room)
+{
+    return s->prof.house_start && house >= 0 && house < s->prof.house_count && room >= 0 && room < s->prof.room_count &&
+           (ac_is_accf(s) || room_hdr(s) >= 0);
 }
 
 int ac_get_house_room(const ac_save_t *s, int house, int room, uint16_t *out)
 {
-    if (!s->prof.house_start || house < 0 || house >= s->prof.house_count || room < 0 || room >= s->prof.room_count || room_hdr(s) < 0) return 0;
+    if (!room_ok(s, house, room)) return 0;
     return get_u16s(s, room_base(s, house, room), ac_house_room_size(s), 2, out);
 }
 void ac_set_house_room(ac_save_t *s, int house, int room, const uint16_t *items, int n)
 {
-    if (!s->prof.house_start || house < 0 || house >= s->prof.house_count || room < 0 || room >= s->prof.room_count || room_hdr(s) < 0) return;
+    if (!room_ok(s, house, room)) return;
     for (int i = 0; i < ac_house_room_size(s) && i < n; i++) ac_w16(s, room_base(s, house, room) + i * 2, items[i]);
 }
 

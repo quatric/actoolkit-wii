@@ -14,7 +14,7 @@ to C and the Wii's controllers, with save reading from [GodModeWii](https://gith
 Everything the Linux version edits, on a controller:
 
 * **Player**: name, town name (every copy in the save), wallet, bank, debt / HRA points, face, hair, skin, hat, emotions,
-  pockets, drawers, catalog (and K.K. songs on GC), 8 pattern slots with a 32x32 pixel editor, mail viewer, encyclopedia
+  pockets, drawers, catalog (and K.K. songs on GC), a pattern viewer (all 8 slots with title, creator and palette) and a 32x32 pixel editor, mail viewer, encyclopedia
 * **Town**: town map (colour map of the 80x80 ACCF grid or the GC's 5x6 acres, with item, grass-wear and buried layers and a
   paint brush), acres, 35 buildings and 100 signs, Nook's style / shop level, grass and gate style, island name, donations
 * **Shops and storage**: lost & found, recycle bin, Nook's store

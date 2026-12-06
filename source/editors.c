@@ -228,24 +228,35 @@ static void ed_catalog(pctx_t *c)
 }
 
 /* ---- patterns: 32x32, 16 colours (ACCF has its own palette, the GC games a palette number) */
+/* the pattern's colours: ACCF keeps an RGB565 palette, the GC games only a palette number (a grey ramp stands in) */
+static void pattern_rgb(const ac_save_t *s, int p, int slot, uint8_t rgb[16][3])
+{
+    if (ac_get_pattern_palette_rgb(s, p, slot, rgb) > 0) return;
+    for (int i = 0; i < 16; i++) rgb[i][0] = rgb[i][1] = rgb[i][2] = i * 17;
+}
+
+static void draw_pattern(const uint8_t px[32][32], const uint8_t rgb[16][3], int x0, int y0, int cell)
+{
+    for (int y = 0; y < 32; y++)
+        for (int x = 0; x < 32; x++) {
+            const uint8_t *c = rgb[px[y][x] & 15];
+            ui_fill(x0 + x * cell, y0 + y * cell, cell, cell, c[0], c[1], c[2]);
+        }
+}
+
 static void ed_pattern_edit(ac_save_t *s, int p, int slot)
 {
-    uint8_t px[32][32];
+    uint8_t px[32][32], orig[32][32];
     if (!ac_get_pattern_pixels(s, p, slot, px)) return;
+    memcpy(orig, px, sizeof px);
     int cx = 0, cy = 0, color = 1;
     uint8_t rgb[16][3];
-    bool pal = ac_get_pattern_palette_rgb(s, p, slot, rgb) > 0;
-    if (!pal)   /* GC: no palette in the save; a plain 16-step ramp so the shapes read */
-        for (int i = 0; i < 16; i++) rgb[i][0] = rgb[i][1] = rgb[i][2] = i * 17;
+    pattern_rgb(s, p, slot, rgb);
     const int cell = 11, x0 = 24, y0 = 56, sx = x0 + 32 * cell + 28;
     for (;;) {
         u32 k = ui_begin();
         k |= ui_page("Pattern editor", "A: Paint  B: Save and exit  1: Colour-  2: Colour+");
-        for (int y = 0; y < 32; y++)
-            for (int x = 0; x < 32; x++) {
-                const uint8_t *c = rgb[px[y][x] & 15];
-                ui_fill(x0 + x * cell, y0 + y * cell, cell, cell, c[0], c[1], c[2]);
-            }
+        draw_pattern(px, rgb, x0, y0, cell);
         for (int i = 0; i <= 32; i += 8) {   /* guide lines every 8 pixels */
             ui_fill(x0 + i * cell, y0, 1, 32 * cell, 70, 80, 110);
             ui_fill(x0, y0 + i * cell, 32 * cell, 1, 70, 80, 110);
@@ -278,29 +289,75 @@ static void ed_pattern_edit(ac_save_t *s, int p, int slot)
         if (!ptr && ((k & UI_A) || ((ui_held() & UI_A) && (k & UI_ANY_DIR)))) px[cy][cx] = color;
         if (done || (k & UI_B)) break;
     }
-    ac_set_pattern_pixels(s, p, slot, px);
+    if (memcmp(orig, px, sizeof px)) ac_set_pattern_pixels(s, p, slot, px);   /* only viewing leaves the save untouched */
 }
 
-static void pattern_row(int i, char *out, size_t n, void *ctx)
+static void pattern_rename(pctx_t *c, int slot)
 {
-    pctx_t *c = ctx;
     char t[64];
-    ac_get_pattern_title(c->s, c->p, i, t, sizeof t);
-    snprintf(out, n, "Pattern %d: %s", i + 1, t[0] ? t : "(untitled)");
+    ac_get_pattern_title(c->s, c->p, slot, t, sizeof t);
+    if (ui_text("Pattern title", t, ac_is_gc(c->s) && c->s->prof.pat_title_size ? c->s->prof.pat_title_size : 16))
+        ac_set_pattern_title(c->s, c->p, slot, t);
 }
+
+/* The pattern viewer of the Linux version: every slot as a thumbnail, the chosen one large with its title, creator
+ * and palette. */
 static void ed_patterns(pctx_t *c)
 {
-    int cur = 0;
+    ac_save_t *s = c->s;
+    int count = s->prof.pattern_count ? s->prof.pattern_count : 8, cur = 0;
+    if (count > 8) count = 8;
+    static uint8_t px[8][32][32], rgb[8][16][3];
+    bool ok[8];
+    bool reload = true;
+    const int tx = 24, ty = 60, tstep = 76, dx = 196, dy = 60, big = 6, ix = dx + 32 * big + 16;
     for (;;) {
-        u32 key;
-        int r = ui_list("Patterns", c->s->prof.pattern_count ? c->s->prof.pattern_count : 8, pattern_row, c, cur, "A:Draw 1:Rename B:Back", UI_ONE, &key);
-        if (r < 0) return;
-        cur = r;
-        if (key & UI_ONE) {
-            char t[64];
-            ac_get_pattern_title(c->s, c->p, r, t, sizeof t);
-            if (ui_text("Pattern title", t, c->s->prof.pat_title_size ? (ac_is_gc(c->s) ? c->s->prof.pat_title_size : 16) : 16)) ac_set_pattern_title(c->s, c->p, r, t);
-        } else ed_pattern_edit(c->s, c->p, r);
+        if (reload) {
+            for (int i = 0; i < count; i++) {
+                ok[i] = ac_get_pattern_pixels(s, c->p, i, px[i]);
+                pattern_rgb(s, c->p, i, rgb[i]);
+            }
+            reload = false;
+        }
+        u32 k = ui_begin();
+        k |= ui_page("Patterns", "A: Draw  1: Rename  B: Back");
+        for (int i = 0; i < count; i++) {
+            int x = tx + (i % 2) * tstep, y = ty + (i / 2) * tstep;
+            if (ok[i]) draw_pattern((const uint8_t (*)[32])px[i], (const uint8_t (*)[3])rgb[i], x, y, 2);
+            else ui_fill(x, y, 64, 64, 34, 34, 34);
+            bool sel = i == cur;
+            ui_box(x - 2, y - 2, 68, 68, sel ? 255 : 90, sel ? 216 : 100, sel ? 96 : 130);
+            if (sel) ui_box(x - 3, y - 3, 70, 70, 255, 216, 96);
+            if (ui_pointer_in(x, y, 64, 64) && (k & UI_A)) { cur = i; k &= ~UI_A; }
+        }
+        ui_fill(dx - 1, dy - 1, 32 * big + 2, 32 * big + 2, 85, 85, 85);
+        if (ok[cur]) draw_pattern((const uint8_t (*)[32])px[cur], (const uint8_t (*)[3])rgb[cur], dx, dy, big);
+        char t[64], cr[64], a[64];
+        ac_get_pattern_title(s, c->p, cur, t, sizeof t);
+        ac_get_pattern_creator(s, c->p, cur, cr, sizeof cr);
+        ui_label(ix, dy, 15, 0x96A2BCFF, "Pattern %d", cur + 1);
+        ui_ascii(a, sizeof a, t[0] ? t : "(no title)");
+        ui_label(ix, dy + 22, 17, 0xECF0F8FF, "%s", a);
+        ui_label(ix, dy + 52, 15, 0x96A2BCFF, "Creator");
+        ui_ascii(a, sizeof a, cr[0] ? cr : "-");
+        ui_label(ix, dy + 72, 17, 0xECF0F8FF, "%s", a);
+        if (ac_is_gc(s)) ui_label(ix, dy + 102, 15, 0x96A2BCFF, "Palette %d", ac_get_pattern_palette_index(s, c->p, cur));
+        else ui_label(ix, dy + 102, 15, 0x96A2BCFF, "Palette");
+        for (int i = 0; i < 16; i++) {
+            int bx = ix + (i % 8) * 24, by = dy + 124 + (i / 8) * 24;
+            ui_fill(bx, by, 20, 20, rgb[cur][i][0], rgb[cur][i][1], rgb[cur][i][2]);
+            ui_box(bx - 1, by - 1, 22, 22, 136, 136, 136);
+        }
+        bool draw = ui_button(dx, dy + 32 * big + 14, 120, 36, "Draw");
+        bool ren = ui_button(dx + 132, dy + 32 * big + 14, 120, 36, "Rename");
+        ui_end();
+        if (k & UI_UP) cur = (cur + count - 2) % count;
+        if (k & UI_DOWN) cur = (cur + 2) % count;
+        if (k & (UI_LEFT | UI_RIGHT)) cur ^= 1;
+        if (cur >= count) cur = count - 1;
+        if (k & UI_B) return;
+        if (ren || (k & UI_ONE)) pattern_rename(c, cur);
+        else if (draw || ((k & UI_A) && !ui_pointer(NULL, NULL))) { ed_pattern_edit(s, c->p, cur); reload = true; }
     }
 }
 

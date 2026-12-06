@@ -20,6 +20,13 @@ int main(void)
     char buf[128];
     /* ACCF */
     ac_save_t *s = mk(0x40F340, NULL, 0);
+    {   /* houses: floor f, half h of house n at 0x6DE6C + n*0x15C0 + f*0x458 + h*0x200, as the Linux editor reads them */
+        uint16_t room[256] = { 0x1234 };
+        assert(ac_house_room_size(s) == 256);
+        ac_set_house_room(s, 2, 3, room, 256);
+        assert(ac_u16(s, 0x6DE6C + 2 * 0x15C0 + 1 * 0x458 + 0x200) == 0x1234);
+        assert(ac_get_house_room(s, 2, 3, room) == 256 && room[0] == 0x1234);
+    }
     assert(ac_is_accf(s));
     ac_set_wallet(s, 0, 12345);
     assert(ac_get_wallet(s, 0) == 12345);
