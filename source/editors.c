@@ -132,11 +132,11 @@ static void ed_townname(pctx_t *c)
     c->s->modified = true;
     if (n) {
         char m[300], at[160] = "";
-        for (int i = 0; i < ac_rename_count() && i < 8; i++) {
+        for (int i = ac_rename_extra_from(), k = 0; i < ac_rename_count() && k < 10; i++, k++) {
             size_t l = strlen(at);
-            snprintf(at + l, sizeof at - l, "%s%X", i ? " " : "", (unsigned)ac_rename_offset(i));
+            snprintf(at + l, sizeof at - l, "%s%X", k ? " " : "", (unsigned)ac_rename_offset(i));
         }
-        snprintf(m, sizeof m, "Town name changed (and %d other copies in the save, at %s).", n, at);
+        snprintf(m, sizeof m, "Town name changed (and %d other copies; %d found by the name alone%s%s).", n, ac_rename_count() - ac_rename_extra_from(), at[0] ? ", at " : "", at);
         ui_message("Town name", m);
     }
 }

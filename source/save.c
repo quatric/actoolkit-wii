@@ -518,10 +518,12 @@ void ac_set_donation(ac_save_t *s, uint32_t v)
 }
 
 /* where the last rename changed the name (first 16), for the confirmation message */
-static size_t rename_at[16];
+static size_t rename_at[128];
+static int rename_extra_from;
 static int rename_n;
 int ac_rename_count(void) { return rename_n; }
-size_t ac_rename_offset(int i) { return i >= 0 && i < rename_n && i < 16 ? rename_at[i] : 0; }
+size_t ac_rename_offset(int i) { return i >= 0 && i < rename_n && i < 128 ? rename_at[i] : 0; }
+int ac_rename_extra_from(void) { return rename_extra_from; }
 
 /* town_id + town_name (+ special byte (+ player name)) is found all over an ACCF save: replace every copy */
 static int replace_name_everywhere(ac_save_t *s, const uint8_t *pat, int plen, int name_off, const char *new_name, size_t limit)
@@ -540,7 +542,7 @@ static int replace_name_everywhere(ac_save_t *s, const uint8_t *pat, int plen, i
         if (s->data[pos] == pat[0] && !memcmp(s->data + pos, pat, plen)) {
             memcpy(s->data + pos + name_off, nn, 16);
             s->modified = true;
-            if (rename_n < 16) rename_at[rename_n] = pos + name_off;
+            if (rename_n < 128) rename_at[rename_n] = pos + name_off;
             rename_n++;
             count++;
             pos += plen;
@@ -561,10 +563,14 @@ int ac_update_town_name(ac_save_t *s, int p, const char *new_name)
     rename_n = 0;
     memcpy(pat, id, 2);
     memcpy(pat + 2, old, 16);
-    int n = replace_name_everywhere(s, pat, 18, 2, new_name, 0x5EB04);   /* town id, then the name */
+    int n = replace_name_everywhere(s, pat, 18, 2, new_name, 0x20F320);   /* town id, then the name */
     memcpy(pat, old, 16);
     memcpy(pat + 16, id, 2);
-    return n + replace_name_everywhere(s, pat, 18, 0, new_name, 0x5EB04);   /* the name, then the town id: used too */
+    n += replace_name_everywhere(s, pat, 18, 0, new_name, 0x20F320);   /* the name, then the town id: used too */
+    rename_extra_from = rename_n;
+    static const uint8_t zero[16];
+    if (memcmp(old, zero, 16)) n += replace_name_everywhere(s, old, 16, 0, new_name, 0x20F320);   /* the name alone, wherever it is */
+    return n;
 }
 
 int ac_update_player_name(ac_save_t *s, int p, const char *new_name)

@@ -131,6 +131,7 @@ int ac_get_special_byte(const ac_save_t *s, int p);
 uint32_t ac_get_donation(const ac_save_t *s);
 void ac_set_donation(ac_save_t *s, uint32_t v);
 int ac_rename_count(void);            /* copies changed by the last ac_update_*_name */
+int ac_rename_extra_from(void);       /* index of the first copy found by the name alone */
 size_t ac_rename_offset(int i);       /* where (the first 16) */
 int ac_update_town_name(ac_save_t *s, int p, const char *name);
 int ac_update_player_name(ac_save_t *s, int p, const char *name);
