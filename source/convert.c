@@ -91,7 +91,7 @@ static void copy_core(const ac_save_t *src, ac_save_t *dst)
     if (sp->buried_data_offset && dp->buried_data_offset)
         copy_bytes(src, sb + sp->buried_data_offset, dst, db + dp->buried_data_offset, imin(sp->buried_data_size, dp->buried_data_size));
 
-    for (int v = 0; v < imin(sp->villager_count, dp->villager_count); v++) {
+    for (int v = 0; v < imin(imin(sp->villager_count, dp->villager_count), 15); v++) {   /* the town's 15; islanders live elsewhere */
         size_t svo = sb + sp->villager_start + v * sp->villager_stride, dvo = db + dp->villager_start + v * dp->villager_stride;
         int vid = ac_u16(src, svo + sp->v_id);
         ac_w16(dst, dvo + dp->v_id, vid);

@@ -46,7 +46,7 @@ static const ac_profile_t EPLUS_PROFILE = {
     .grass_type_offset = 0x24484, .buried_data_offset = 0x22B1C, .buried_data_size = 0x3C0,
     .nook_style_offset = 0x22302,
     .house_start = 0xA340, .house_stride = 0x1A28, .house_count = 4, .room_count = 3, .room_stride = 0x8A8,
-    .villager_start = 0x1C150, .villager_stride = 0x680, .villager_count = 15,
+    .villager_start = 0x1C150, .villager_stride = 0x680, .villager_count = 19,
     .v_exists = 0x00, .v_id = 0x00, .v_personality = 0x0B, .v_catchphrase = 0x595, .v_catchphrase_max = 4,
     .v_shirt = 0x5DA, .v_carpet = -1, .v_wallpaper = -1, .v_umbrella = -1, .v_furniture = -1, .v_kk_song = -1,
     .v_id2 = -1,

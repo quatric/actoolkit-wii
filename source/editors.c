@@ -581,13 +581,6 @@ static const char *const NOOK_ACCF[] = { "Nook's Cranny", "Nook 'n' Go", "Nookwa
 static const char *const GRASS[] = { "Style 1", "Style 2", "Style 3" };   /* the grass shape, as the Linux menu names it */
 static const char *const GATES[] = { "Stone", "Wood", "Brick" };
 
-static void sh_island(pctx_t *c, char *o, size_t n) { ac_get_island_name(c->s, o, n); }
-static void ed_island(pctx_t *c)
-{
-    char b[64];
-    ac_get_island_name(c->s, b, sizeof b);
-    if (ui_text("Island name", b, c->s->prof.island_name_max)) ac_set_island_name(c->s, b);
-}
 static bool has_island(const ac_save_t *s) { return s->prof.has_island; }
 static void sh_nook(pctx_t *c, char *o, size_t n)
 {
@@ -943,8 +936,10 @@ static void sh_shoplevel(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac
 static void ed_shoplevel(pctx_t *c) { int64_t v = ac_get_nook_style(c->s); if (ui_number("Shop level", "Nook's shop level (0-3)", &v, 0, 3)) ac_set_nook_style(c->s, v); }
 static bool only_gc(const ac_save_t *s) { return ac_is_gc(s); }
 
+static void ed_islands(pctx_t *c);
+
 static const field_t TOWN_FIELDS[] = {
-    { "Island name", sh_island, ed_island, has_island },
+    { "Island", NULL, ed_islands, has_island },
     { "Nook's store style", sh_nook, ed_nook, only_accf },
     { "Nook's shop level", sh_shoplevel, ed_shoplevel, only_gc },
     { "Native fruit", sh_fruit, ed_fruit, NULL }, { "Weather", sh_weather, ed_weather, only_gc },
@@ -1033,7 +1028,9 @@ static void vill_row(int i, char *out, size_t n, void *ctx)
     ac_save_t *s = ctx;
     char t[40];
     int id = ac_get_resident_id(s, i);
-    snprintf(out, n, "Slot %2d  %04X  %s", i + 1, id, ac_npc_name(s, id, t, sizeof t));
+    if (ac_is_gc(s) && i >= 15) snprintf(out, n, "Islander%s%-2d %04X  %s", ac_island_count(s) > 1 ? " " : "  ",
+                                         ac_island_count(s) > 1 ? i - 14 : 0, id, ac_npc_name(s, id, t, sizeof t));
+    else snprintf(out, n, "Slot %2d  %04X  %s", i + 1, id, ac_npc_name(s, id, t, sizeof t));
 }
 
 /* pack.bin: a 32-byte header, then 408-byte entries in id order, each starting with its id. 12 ids (280, 297, ...)
@@ -1123,6 +1120,119 @@ void ed_villagers(ac_save_t *s, const uint8_t *pack, size_t packlen)
         if (r < 0) return;
         cur = r;
         villager_menu(s, r, pack, packlen);
+    }
+}
+
+/* ---- GameCube islands (ACSE's island editor): the two acres of items with a buried layer, the acres, the cabana,
+ * the islander, and on e+ (an island a player) whether it's been bought */
+static void ed_island_map(ac_save_t *s, int isl)
+{
+    const int W = 32, H = 16, cell = 17, ox = 20, oy = 60, rx = ox + W * cell + 14, rw = ui_screen_w() - rx - 12;
+    int cx = 0, cy = 0, brush = s->prof.empty_item;
+    bool buried = false;
+    for (;;) {
+        u32 k = ui_begin();
+        k |= ui_page("Island map", "A: Paint  2: Grab  +: Brush  1: Layer  B: Back");
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                rgb_t c = buried ? (ac_island_buried(s, isl, x, y) ? (rgb_t){ 255, 140, 0 } : (rgb_t){ 40, 40, 40 })
+                                 : gc_color(ac_island_item(s, isl, (x / 16) * 256 + y * 16 + x % 16));
+                ui_fill(ox + x * cell, oy + y * cell, cell - 1, cell - 1, c.r, c.g, c.b);
+            }
+        ui_fill(ox + 16 * cell - 1, oy, 1, H * cell, 200, 200, 220);   /* the acre border */
+        int hx, hy;
+        bool ptr = ui_pointer(&hx, &hy), onmap = ptr && hx >= ox && hx < ox + W * cell && hy >= oy && hy < oy + H * cell;
+        if (onmap) cx = (hx - ox) / cell, cy = (hy - oy) / cell;
+        ui_box(ox + cx * cell - 1, oy + cy * cell - 1, cell + 1, cell + 1, 255, 40, 40);
+        int idx = (cx / 16) * 256 + cy * 16 + cx % 16, code = ac_island_item(s, isl, idx);
+        char t[48];
+        ui_label(ox, oy + H * cell + 12, 17, 0xFFD860FF, "(%d, %d)  %04X  %.28s%s", cx, cy, code, item_str(s, code, t, sizeof t),
+                 ac_island_buried(s, isl, cx, cy) ? "  (buried)" : "");
+        ui_label(rx, oy, 15, 0x96A2BCFF, "%s layer", buried ? "Buried" : "Items");
+        ui_label(rx, oy + 24, 15, 0x96A2BCFF, "Brush %04X", brush);
+        ui_label(rx, oy + 42, 15, 0xECF0F8FF, "%.20s", item_str(s, brush, t, sizeof t));
+        bool bl = ui_button(rx, oy + 76, rw, 34, "Next layer");
+        bool bb = ui_button(rx, oy + 118, rw, 34, "Pick brush...");
+        bool bg = ui_button(rx, oy + 160, rw, 34, "Grab item");
+        bool bk = ui_button(rx, oy + 202, rw, 34, "Back");
+        ui_end();
+        bool a_press = (k & UI_A) && (!ptr || onmap);
+        bool a = a_press || (ui_pointer_down() && onmap) || ((ui_held() & UI_A) && (k & UI_ANY_DIR));
+        if (k & UI_UP) cy = cy > 0 ? cy - 1 : cy;
+        if (k & UI_DOWN) cy = cy < H - 1 ? cy + 1 : cy;
+        if (k & UI_LEFT) cx = cx > 0 ? cx - 1 : cx;
+        if (k & UI_RIGHT) cx = cx < W - 1 ? cx + 1 : cx;
+        if (bk || (k & UI_B)) return;
+        if ((k & UI_ONE) || bl) buried = !buried;
+        if ((k & UI_TWO) || bg) brush = code;
+        if ((k & UI_PLUS) || bb) { int it; if (pick_item(s, "Brush item", brush, &it)) brush = it; }
+        if (a && buried) { if (a_press) ac_toggle_island_buried(s, isl, cx, cy); }
+        else if (a) ac_set_island_item(s, isl, idx, brush);
+    }
+}
+
+static void ed_islands(pctx_t *c)
+{
+    ac_save_t *s = c->s;
+    int isl = 0;
+    if (ac_island_count(s) > 1) {   /* e+: each player has an island */
+        char nm[4][48];
+        const char *m[4];
+        for (int i = 0; i < 4; i++) {
+            char pn[32], in[32];
+            ac_get_player_name(s, i, pn, sizeof pn);
+            ac_get_island_name_at(s, i, in, sizeof in);
+            snprintf(nm[i], sizeof nm[i], "%s's island: %s", pn[0] ? pn : "(no player)", in[0] ? in : "-");
+            m[i] = nm[i];
+        }
+        if ((isl = ui_menu("Which island?", m, 4, 0)) < 0) return;
+    }
+    static const char *const EP_ACRES[] = { "Acre 1", "Acre 2", "Acre 3", "Acre 4" };
+    for (int pick = 0;;) {
+        char l[6][80], t[40], a[40];
+        const char *m[8];
+        int n = 0;
+        ac_get_island_name_at(s, isl, t, sizeof t);
+        ui_ascii(a, sizeof a, t[0] ? t : "-");
+        snprintf(l[0], sizeof l[0], "Name: %s", a);
+        m[n++] = l[0];
+        m[n++] = "Island map (items, buried)";
+        if (ac_is_eplus(s))
+            snprintf(l[1], sizeof l[1], "Acres: left %d, right %d", ac_get_island_acre(s, isl, 0) + 1, ac_get_island_acre(s, isl, 1) + 1);
+        else snprintf(l[1], sizeof l[1], "Acres: %04X, %04X", ac_get_island_acre(s, isl, 0), ac_get_island_acre(s, isl, 1));
+        m[n++] = l[1];
+        m[n++] = "Cabana";
+        int vid = ac_get_resident_id(s, ac_islander_slot(s, isl));
+        snprintf(l[2], sizeof l[2], "Islander: %s", ac_npc_name(s, vid, t, sizeof t));
+        m[n++] = l[2];
+        if (ac_is_eplus(s)) {
+            snprintf(l[3], sizeof l[3], "Bought: %s", ac_island_bought(s, isl) ? "yes" : "no");
+            m[n++] = l[3];
+        }
+        pick = ui_menu("Island", m, n, pick);
+        if (pick < 0) return;
+        if (pick == 0) {
+            ac_get_island_name_at(s, isl, t, sizeof t);
+            if (ui_text("Island name", t, ac_is_eplus(s) ? 6 : 8)) ac_set_island_name_at(s, isl, t);
+        } else if (pick == 1) ed_island_map(s, isl);
+        else if (pick == 2) {
+            for (int side = 0; side < 2; side++) {
+                const char *title = side ? "Right acre" : "Left acre";
+                if (ac_is_eplus(s)) {
+                    int v = ac_get_island_acre(s, isl, side);
+                    if (v < 0 || v > 3) v = 0;
+                    if (ui_choice(title, EP_ACRES, 4, &v)) ac_set_island_acre(s, isl, side, v);
+                } else {
+                    uint32_t v = ac_get_island_acre(s, isl, side);
+                    if (ui_hex(title, "Island acre ID", &v, 4)) ac_set_island_acre(s, isl, side, v);
+                }
+            }
+        } else if (pick == 3) {
+            uint16_t v[256];
+            int k = ac_get_island_cabana(s, isl, v);
+            if (k && edit_slots(s, "Cabana", v, k, 16)) ac_set_island_cabana(s, isl, v, k);
+        } else if (pick == 4) villager_menu(s, ac_islander_slot(s, isl), NULL, 0);
+        else if (pick == 5) ac_set_island_bought(s, isl, !ac_island_bought(s, isl));
     }
 }
 

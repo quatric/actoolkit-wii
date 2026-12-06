@@ -139,6 +139,25 @@ int main(void)
     ac_set_train_station(s, 9);
     assert(ac_get_native_fruit(s) == 4 && ac_u16(s, s->save_start + 0x20688) == 0x2804);
     assert(ac_get_weather(s) == 2 && ac_get_train_station(s) == 9 && ac_u8(s, s->save_start + 0x20F18) == 9);
+    /* the island (ACSE): one on Animal Crossing; its islander is villager slot 16, inside the island */
+    assert(ac_island_count(s) == 1 && ac_islander_slot(s, 0) == 15);
+    ac_set_resident_id(s, 15, 0xE012);
+    assert(ac_u16(s, s->save_start + 0x23440 + s->prof.v_id) == 0xE012 && ac_get_resident_id(s, 15) == 0xE012);
+    assert(ac_u16(s, s->save_start + 0x17438 + 15 * 0x988 + s->prof.v_id) == 0);   /* not the old, wrong place */
+    ac_set_island_item(s, 0, 256 + 3 * 16 + 4, 0x2105);
+    assert(ac_u16(s, s->save_start + 0x22554 + (256 + 52) * 2) == 0x2105);
+    ac_toggle_island_buried(s, 0, 20, 3);
+    assert(ac_island_buried(s, 0, 20, 3) && ac_u16(s, s->save_start + 0x23DC8 + (16 + 3) * 2) == 1 << 4);
+    ac_set_island_acre(s, 0, 1, 0x0594);
+    assert(ac_get_island_acre(s, 0, 1) == 0x0594 && ac_u16(s, s->save_start + 0x17422) == 0x0594);
+    {
+        uint16_t cab[256] = { 0x1234 };
+        ac_set_island_cabana(s, 0, cab, 256);
+        assert(ac_u16(s, s->save_start + 0x22960) == 0x1234);
+    }
+    ac_set_island_name_at(s, 0, "Isle");
+    ac_get_island_name(s, buf, sizeof buf);
+    assert(!strcmp(buf, "Isle") && ac_island_bought(s, 0) == -1);
     ac_update_all_crc(s);
     assert(ac_check_all_crc(s, buf, sizeof buf) == 0);
     /* e+ */
@@ -147,6 +166,21 @@ int main(void)
     ac_write_string(s, ac_player_offset(s, 0) + s->prof.p_name, "ゆうき", 6);
     ac_get_player_name(s, 0, buf, sizeof buf);
     assert(!strcmp(buf, "ゆうき"));
+    /* e+: an island a player at 0xC560 + 0x3860 * player; islanders are villager slots 16-19 */
+    assert(ac_island_count(s) == 4 && ac_villager_count(s) == 19 && ac_pattern_sets(s) == 5 && ac_pattern_set_count(s, 4) == 4);
+    ac_set_island_name_at(s, 2, "Kai");
+    ac_get_island_name_at(s, 2, buf, sizeof buf);
+    assert(!strcmp(buf, "Kai") && s->data[s->save_start + 0xC560 + 2 * 0x3860] != 0);
+    ac_set_island_bought(s, 2, true);
+    assert(ac_island_bought(s, 2) == 1 && ac_island_bought(s, 1) == 0);
+    ac_set_island_acre(s, 2, 0, 3);
+    assert(ac_get_island_acre(s, 2, 0) == 3 && ac_u8(s, s->save_start + 0xC560 + 2 * 0x3860 + 0x15E0) == 3);
+    ac_set_resident_id(s, ac_islander_slot(s, 2), 0x1234);
+    assert(ac_u16(s, s->save_start + 0xC560 + 2 * 0x3860 + 0xF20 + s->prof.v_id) == 0x1234);
+    {
+        size_t len;
+        assert(ac_pattern_block(s, 4, 1, &len) == s->save_start + 0xC560 + 0x3860 + 0xD00);
+    }
     puts("host tests ok");
     return 0;
 }

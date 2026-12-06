@@ -127,6 +127,21 @@ void ac_set_town_name(ac_save_t *s, const char *name, int p);
 int ac_get_town_id(const ac_save_t *s, int p);
 void ac_get_island_name(const ac_save_t *s, char *out, size_t n);
 void ac_set_island_name(ac_save_t *s, const char *name);
+/* ---- GameCube islands (from ACSE): Animal Crossing has one, e+ one a player ---- */
+int ac_island_count(const ac_save_t *s);
+void ac_get_island_name_at(const ac_save_t *s, int i, char *out, size_t n);
+void ac_set_island_name_at(ac_save_t *s, int i, const char *name);
+uint16_t ac_island_item(const ac_save_t *s, int i, int idx);   /* idx: acre * 256 + row * 16 + column */
+void ac_set_island_item(ac_save_t *s, int i, int idx, uint32_t v);
+bool ac_island_buried(const ac_save_t *s, int i, int x, int y);   /* x 0-31, y 0-15 */
+void ac_toggle_island_buried(ac_save_t *s, int i, int x, int y);
+int ac_get_island_acre(const ac_save_t *s, int i, int side);   /* AC: acre id; e+: 0-3 */
+void ac_set_island_acre(ac_save_t *s, int i, int side, int v);
+int ac_island_bought(const ac_save_t *s, int i);                /* e+: 0/1; -1 elsewhere */
+void ac_set_island_bought(ac_save_t *s, int i, bool v);
+int ac_get_island_cabana(const ac_save_t *s, int i, uint16_t *out);   /* 256 items */
+void ac_set_island_cabana(ac_save_t *s, int i, const uint16_t *items, int n);
+int ac_islander_slot(const ac_save_t *s, int i);                /* the villager slot of island i's islander */
 int ac_get_special_byte(const ac_save_t *s, int p);
 uint32_t ac_get_donation(const ac_save_t *s);
 void ac_set_donation(ac_save_t *s, uint32_t v);

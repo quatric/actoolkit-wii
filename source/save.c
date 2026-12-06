@@ -497,18 +497,86 @@ int ac_get_town_id(const ac_save_t *s, int p)
     return ac_u16(s, 0x7EE2 + ac_player_offset(s, p));
 }
 
-void ac_get_island_name(const ac_save_t *s, char *out, size_t n)
+/* ====================================================================== islands (GameCube), as ACSE edits them
+ * Animal Crossing: one island (Island_c at 0x22540): name, two acres of items at +0x14, the cabana room at +0x420, the
+ * islander (an 0x988 villager) at +0xF00, buried bits at +0x1888; its two acre ids at 0x17420.
+ * e+: one island a player at 0xC560 + player * 0x3860: name (6), items at +0x10, cabana +0x418, flag pattern +0xD00,
+ * islander (0x680) +0xF20, buried +0x15A0, left / right acre choice (0-3) +0x15E0, bought flag (bit 7) +0x15FB. */
+int ac_island_count(const ac_save_t *s) { return !ac_is_gc(s) || !s->prof.has_island ? 0 : ac_is_eplus(s) ? 4 : 1; }
+
+static size_t island_base(const ac_save_t *s, int i)
+{
+    if (i < 0 || i >= ac_island_count(s)) i = 0;
+    return ac_soff(s, ac_is_eplus(s) ? 0xC560 + i * 0x3860 : 0x22540);
+}
+static size_t island_field(const ac_save_t *s, int i, int ac, int ep) { return island_base(s, i) + (ac_is_eplus(s) ? ep : ac); }
+
+void ac_get_island_name_at(const ac_save_t *s, int i, char *out, size_t n)
 {
     out[0] = 0;
-    if (!s->prof.has_island || !s->prof.island_name_offset) return;
-    ac_read_string(s, ac_soff(s, s->prof.island_name_offset), s->prof.island_name_max, out, n);
+    if (ac_island_count(s)) ac_read_string(s, island_base(s, i), ac_is_eplus(s) ? 6 : 8, out, n);
 }
-
-void ac_set_island_name(ac_save_t *s, const char *name)
+void ac_set_island_name_at(ac_save_t *s, int i, const char *name)
 {
-    if (!name || !*name || !s->prof.has_island || !s->prof.island_name_offset) return;
-    ac_write_string(s, ac_soff(s, s->prof.island_name_offset), name, s->prof.island_name_max);
+    if (ac_island_count(s) && name && *name) ac_write_string(s, island_base(s, i), name, ac_is_eplus(s) ? 6 : 8);
 }
+void ac_get_island_name(const ac_save_t *s, char *out, size_t n) { ac_get_island_name_at(s, 0, out, n); }
+void ac_set_island_name(ac_save_t *s, const char *name) { ac_set_island_name_at(s, 0, name); }
+
+/* idx: acre * 256 + row * 16 + column, acre 0 the left one */
+uint16_t ac_island_item(const ac_save_t *s, int i, int idx)
+{
+    return ac_island_count(s) && idx >= 0 && idx < 512 ? ac_u16(s, island_field(s, i, 0x14, 0x10) + idx * 2) : 0;
+}
+void ac_set_island_item(ac_save_t *s, int i, int idx, uint32_t v)
+{
+    if (ac_island_count(s) && idx >= 0 && idx < 512) ac_w16(s, island_field(s, i, 0x14, 0x10) + idx * 2, v);
+}
+/* a u16 of bits a row, as the town's: word acre * 16 + row, bit column */
+bool ac_island_buried(const ac_save_t *s, int i, int x, int y)
+{
+    if (!ac_island_count(s) || x < 0 || x >= 32 || y < 0 || y >= 16) return false;
+    return ac_u16(s, island_field(s, i, 0x1888, 0x15A0) + ((x / 16) * 16 + y) * 2) >> (x % 16) & 1;
+}
+void ac_toggle_island_buried(ac_save_t *s, int i, int x, int y)
+{
+    if (!ac_island_count(s) || x < 0 || x >= 32 || y < 0 || y >= 16) return;
+    size_t o = island_field(s, i, 0x1888, 0x15A0) + ((x / 16) * 16 + y) * 2;
+    ac_w16(s, o, ac_u16(s, o) ^ 1u << (x % 16));
+}
+/* AC: the acre id itself; e+: which of the 4 left / right island acres (0-3) */
+int ac_get_island_acre(const ac_save_t *s, int i, int side)
+{
+    if (!ac_island_count(s) || side < 0 || side > 1) return -1;
+    return ac_is_eplus(s) ? ac_u8(s, island_base(s, i) + 0x15E0 + side) : ac_u16(s, ac_soff(s, 0x17420 + side * 2));
+}
+void ac_set_island_acre(ac_save_t *s, int i, int side, int v)
+{
+    if (!ac_island_count(s) || side < 0 || side > 1) return;
+    if (ac_is_eplus(s)) { if (v >= 0 && v <= 3) ac_w8(s, island_base(s, i) + 0x15E0 + side, v); }
+    else ac_w16(s, ac_soff(s, 0x17420 + side * 2), v);
+}
+int ac_island_bought(const ac_save_t *s, int i) { return ac_is_eplus(s) ? ac_u8(s, island_base(s, i) + 0x15FB) >> 7 : -1; }
+void ac_set_island_bought(ac_save_t *s, int i, bool v)
+{
+    if (ac_is_eplus(s)) ac_w8(s, island_base(s, i) + 0x15FB, (ac_u8(s, island_base(s, i) + 0x15FB) & 0x7F) | (v ? 0x80 : 0));
+}
+/* the cabana is one house room */
+int ac_get_island_cabana(const ac_save_t *s, int i, uint16_t *out)
+{
+    if (!ac_island_count(s)) return 0;
+    size_t o = island_field(s, i, 0x420, 0x418);
+    for (int k = 0; k < 256; k++) out[k] = ac_u16(s, o + k * 2);
+    return 256;
+}
+void ac_set_island_cabana(ac_save_t *s, int i, const uint16_t *items, int n)
+{
+    if (!ac_island_count(s)) return;
+    size_t o = island_field(s, i, 0x420, 0x418);
+    for (int k = 0; k < 256 && k < n; k++) ac_w16(s, o + k * 2, items[k]);
+}
+/* GC villager slots past the 15 town ones are the islanders */
+int ac_islander_slot(const ac_save_t *s, int i) { return ac_island_count(s) ? 15 + i : -1; }
 
 int ac_get_special_byte(const ac_save_t *s, int p) { return ac_is_gc(s) ? 0 : ac_u8(s, 0x7EF6 + ac_player_offset(s, p)); }
 uint32_t ac_get_donation(const ac_save_t *s) { return ac_is_gc(s) ? 0 : ac_u32(s, 0x5EC7C); }
@@ -1022,6 +1090,8 @@ int ac_villager_count(const ac_save_t *s) { return s->prof.villager_count; }
 static size_t villager_off(const ac_save_t *s, int slot)
 {
     if (slot < 0 || slot >= s->prof.villager_count) slot = 0;
+    /* the islander is not after the town's 15 (that is the native fruit and campsite data) but in the island */
+    if (ac_is_gc(s) && slot >= 15 && ac_island_count(s)) return island_field(s, slot - 15, 0xF00, 0xF20);
     return ac_soff(s, s->prof.villager_start) + (size_t)slot * s->prof.villager_stride;
 }
 
@@ -1270,19 +1340,19 @@ void ac_fill_encyclopedia(ac_save_t *s, int p)
 
 /* ====================================================================== patterns */
 
-int ac_pattern_sets(const ac_save_t *s) { return ac_is_gc(s) ? 4 : 10; }
+int ac_pattern_sets(const ac_save_t *s) { return ac_is_eplus(s) ? 5 : ac_is_gc(s) ? 4 : 10; }
 
 int ac_pattern_set_count(const ac_save_t *s, int set)
 {
     if (set < 4) return s->prof.pattern_count ? s->prof.pattern_count : 8;
-    if (ac_is_gc(s)) return 0;
+    if (ac_is_gc(s)) return ac_is_eplus(s) && set == 4 ? 4 : 0;
     return set == 4 ? s->prof.villager_count : set == 5 ? 8 : set < 10 ? 64 : 0;
 }
 
 const char *ac_pattern_set_name(const ac_save_t *s, int set, char *tmp, size_t n)
 {
     char name[40];
-    if (set == 4) return "Villagers";
+    if (set == 4) return ac_is_gc(s) ? "Island flags" : "Villagers";
     if (set == 5) return "Town (Able Sisters)";
     ac_get_player_name(s, set < 4 ? set : set - 6, name, sizeof name);
     snprintf(tmp, n, "%s%s", name[0] ? name : "(empty)", set < 4 ? "" : " - storage");
@@ -1297,6 +1367,7 @@ static size_t pattern_off(const ac_save_t *s, int set, int slot)
     if (slot < 0 || slot >= ac_pattern_set_count(s, set)) slot = 0;
     if (set < 4)
         return ac_soff(s, s->prof.player_start) + (size_t)set * s->prof.player_stride + s->prof.pattern_base + (size_t)slot * s->prof.pattern_stride;
+    if (set == 4 && ac_is_gc(s)) return island_base(s, slot) + 0xD00;   /* e+: each island's flag */
     if (set == 4) return ac_soff(s, s->prof.villager_start) + (size_t)slot * s->prof.villager_stride + 0x19C0;
     if (set == 5) return ac_soff(s, 0x5EC80) + (size_t)slot * 0x880;
     return ac_soff(s, 0x74060) + (size_t)(set - 6) * 0x22020 + (size_t)slot * 0x880;
