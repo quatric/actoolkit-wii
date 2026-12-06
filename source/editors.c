@@ -131,8 +131,12 @@ static void ed_townname(pctx_t *c)
     ac_set_town_name(c->s, nw, c->p);   /* every player's own town name field */
     c->s->modified = true;
     if (n) {
-        char m[80];
-        snprintf(m, sizeof m, "Town name changed (and %d other copies in the save).", n);
+        char m[300], at[160] = "";
+        for (int i = 0; i < ac_rename_count() && i < 8; i++) {
+            size_t l = strlen(at);
+            snprintf(at + l, sizeof at - l, "%s%X", i ? " " : "", (unsigned)ac_rename_offset(i));
+        }
+        snprintf(m, sizeof m, "Town name changed (and %d other copies in the save, at %s).", n, at);
         ui_message("Town name", m);
     }
 }

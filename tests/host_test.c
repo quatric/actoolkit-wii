@@ -34,7 +34,10 @@ int main(void)
         ac_write_string(s, po + s->prof.p_town_name, "Old", 8);
         memcpy(s->data + 0x30000, s->data + po + 0x7EE2, 18);
         s->data[0x30012] = 7;
-        assert(ac_update_town_name(s, 0, "Newtown") >= 2);
+        memcpy(s->data + 0x40000, s->data + po + s->prof.p_town_name, 16);   /* name then id, as a global copy might be */
+        memcpy(s->data + 0x40010, s->data + po + 0x7EE2, 2);
+        assert(ac_update_town_name(s, 0, "Newtown") >= 3);
+        assert(s->data[0x40001] == 'N' && s->data[0x40010] == 0x12);
         ac_get_town_name(s, 0, buf, sizeof buf);
         assert(!strcmp(buf, "Newtown") && s->data[0x30002] == 0 && s->data[0x30003] == 'N' && s->data[0x30012] == 7);
     }

@@ -517,6 +517,12 @@ void ac_set_donation(ac_save_t *s, uint32_t v)
     if (!ac_is_gc(s)) ac_w32(s, 0x5EC7C, v);
 }
 
+/* where the last rename changed the name (first 16), for the confirmation message */
+static size_t rename_at[16];
+static int rename_n;
+int ac_rename_count(void) { return rename_n; }
+size_t ac_rename_offset(int i) { return i >= 0 && i < rename_n && i < 16 ? rename_at[i] : 0; }
+
 /* town_id + town_name (+ special byte (+ player name)) is found all over an ACCF save: replace every copy */
 static int replace_name_everywhere(ac_save_t *s, const uint8_t *pat, int plen, int name_off, const char *new_name)
 {
@@ -534,6 +540,8 @@ static int replace_name_everywhere(ac_save_t *s, const uint8_t *pat, int plen, i
         if (s->data[pos] == pat[0] && !memcmp(s->data + pos, pat, plen)) {
             memcpy(s->data + pos + name_off, nn, 16);
             s->modified = true;
+            if (rename_n < 16) rename_at[rename_n] = pos + name_off;
+            rename_n++;
             count++;
             pos += plen;
         } else pos++;
@@ -547,10 +555,16 @@ int ac_update_town_name(ac_save_t *s, int p, const char *new_name)
 {
     if (ac_is_gc(s)) return 0;
     size_t po = ac_player_offset(s, p);
-    uint8_t pat[18];
-    memcpy(pat, s->data + po + 0x7EE2, 2);
-    memcpy(pat + 2, s->data + po + s->prof.p_town_name, 16);
-    return replace_name_everywhere(s, pat, 18, 2, new_name);
+    uint8_t id[2], old[16], pat[18];
+    memcpy(id, s->data + po + 0x7EE2, 2);
+    memcpy(old, s->data + po + s->prof.p_town_name, 16);   /* before anything is replaced */
+    rename_n = 0;
+    memcpy(pat, id, 2);
+    memcpy(pat + 2, old, 16);
+    int n = replace_name_everywhere(s, pat, 18, 2, new_name);   /* town id, then the name */
+    memcpy(pat, old, 16);
+    memcpy(pat + 16, id, 2);
+    return n + replace_name_everywhere(s, pat, 18, 0, new_name);   /* the name, then the town id: used too */
 }
 
 int ac_update_player_name(ac_save_t *s, int p, const char *new_name)
@@ -558,6 +572,7 @@ int ac_update_player_name(ac_save_t *s, int p, const char *new_name)
     if (ac_is_gc(s)) return 0;
     size_t po = ac_player_offset(s, p);
     uint8_t pat[35];
+    rename_n = 0;
     memcpy(pat, s->data + po + 0x7EE2, 2);
     memcpy(pat + 2, s->data + po + s->prof.p_town_name, 16);
     pat[18] = ac_get_special_byte(s, p);
