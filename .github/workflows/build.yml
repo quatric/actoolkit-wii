@@ -3,11 +3,12 @@ on: [push, pull_request]
 jobs:
   wii:
     runs-on: ubuntu-latest
-    container: devkitpro/devkitppc:latest
+    container: ghcr.io/extremscorner/libogc2:latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install libogc2
-        run: dkp-pacman -Syu --noconfirm libogc2 ppc-zlib || true
+      # the libogc2 image ships zlib (ppc-zlib-ng-compat); the host tests need a native compiler
+      - name: Install host compiler
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc libc6-dev
       - name: Build
         run: |
           export DEVKITPRO=/opt/devkitpro DEVKITPPC=/opt/devkitpro/devkitPPC
