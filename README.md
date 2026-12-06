@@ -41,10 +41,11 @@ game does. The C save handler is checked byte for byte against the Python origin
 
 ## Controls
 
-D-pad moves, **A** selects, **B** goes back; the keys that do something else on a screen are listed in its bottom line (**+**,
-**-**, **1**, **2**). A Wii Remote held sideways, a Classic Controller and a GameCube pad all work. In the pattern and town map
-editors, hold **A** and move to paint. A USB keyboard works for navigation too, and text fields open the Wii-style on-screen
-keyboard (type with the Wii Remote pointer, or a USB keyboard).
+A graphical interface: point the Wii Remote at the screen (or move a USB mouse) and press **A** to click. Lists have a
+scroll bar, number entry has +/- buttons, and the pixel editors (town map, patterns) paint under the pointer while A is
+held. The bar along the bottom shows the other buttons of a screen (**1**, **2**, **+**, **-**) as chips you can click too.
+Without a pointer the D-pad and **A** / **B** work as before, with a Classic Controller, a GameCube pad or a USB keyboard;
+a Wii Remote that is never pointed is treated as held sideways. Text fields open the Wii system-style keyboard.
 
 At start-up it checks GitHub for a newer release (B skips); **A** installs it over the running copy.
 
@@ -62,8 +63,8 @@ from a checkout of the Linux version's Python databases (English names, ASCII on
 
 ## Not ported
 
-* The Qt look: this is a text-mode console UI, and the console font is ASCII, so Japanese (e+) text shows as `?`
-  and only ASCII can be typed (e+ names in kana are read, kept, and written back intact).
+* The Qt look: this is a GX interface of its own, using the Wii system font (Latin letters only, so Japanese (e+) text
+  shows as `?`, and only ASCII can be typed; e+ names in kana are read, kept, and written back intact).
 * Japanese / multi-language DLC names are not edited per language (a name is written to all ten).
 * The e+ <-> GAFE converter writes a new `.gci` to the SD card; it doesn't write cards directly.
 

@@ -25,7 +25,7 @@ export LD       := $(CC)
 
 CFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 export OFILES   := $(CFILES:.c=.o)
-export INCLUDE  := $(foreach dir,$(INCLUDES),-iquote $(CURDIR)/$(dir)) \
+export INCLUDE  := $(foreach dir,$(INCLUDES),-iquote $(CURDIR)/$(dir)) -iquote $(CURDIR)/libs/libwiiosk/source \
                    $(foreach dir,$(LIBDIRS),-I$(dir)/include) \
                    -I$(LIBOGC_INC) -I$(PORTLIBS_PATH)/ppc/include
 export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib) -L$(LIBOGC_LIB) -L$(PORTLIBS_PATH)/ppc/lib

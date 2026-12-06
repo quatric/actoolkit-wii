@@ -218,59 +218,57 @@ static void ed_catalog(pctx_t *c)
 }
 
 /* ---- patterns: 32x32, 16 colours (ACCF has its own palette, the GC games a palette number) */
-static void draw_pattern(const ac_save_t *s, int p, int slot, uint8_t px[32][32], int cx, int cy, int x0, int y0, int cell)
-{
-    uint8_t rgb[16][3];
-    int np = ac_get_pattern_palette_rgb(s, p, slot, rgb);
-    if (!np) {   /* GC: no palette in the save; a plain 16-step ramp so the shapes read */
-        for (int i = 0; i < 16; i++) rgb[i][0] = rgb[i][1] = rgb[i][2] = i * 17;
-    }
-    for (int y = 0; y < 32; y++)
-        for (int x = 0; x < 32; x++) {
-            const uint8_t *c = rgb[px[y][x] & 15];
-            ui_rect(x0 + x * cell, y0 + y * cell, cell, cell, c[0], c[1], c[2]);
-        }
-    int x = x0 + cx * cell, y = y0 + cy * cell;
-    ui_rect(x, y, cell, 1, 255, 0, 0);
-    ui_rect(x, y + cell - 1, cell, 1, 255, 0, 0);
-    ui_rect(x, y, 1, cell, 255, 0, 0);
-    ui_rect(x + cell - 1, y, 1, cell, 255, 0, 0);
-}
-
 static void ed_pattern_edit(ac_save_t *s, int p, int slot)
 {
     uint8_t px[32][32];
     if (!ac_get_pattern_pixels(s, p, slot, px)) return;
     int cx = 0, cy = 0, color = 1;
-    char title[64];
-    ac_get_pattern_title(s, p, slot, title, sizeof title);
-    ui_clear();
-    ui_header("Pattern editor");
-    ui_footer("A:Paint B:Save+exit 1/2:Color +/-:Color");
     uint8_t rgb[16][3];
     bool pal = ac_get_pattern_palette_rgb(s, p, slot, rgb) > 0;
-    int cell = 12, x0 = ui_px_x(2), y0 = ui_px_y(2);
+    if (!pal)   /* GC: no palette in the save; a plain 16-step ramp so the shapes read */
+        for (int i = 0; i < 16; i++) rgb[i][0] = rgb[i][1] = rgb[i][2] = i * 17;
+    const int cell = 11, x0 = 24, y0 = 56, sx = x0 + 32 * cell + 28;
     for (;;) {
-        draw_pattern(s, p, slot, px, cx, cy, x0, y0, cell);
-        for (int i = 0; i < 16; i++) {
-            uint8_t g = i * 17;
-            ui_rect(x0 + 32 * cell + 24 + (i % 2) * 28, y0 + (i / 2) * 28, 24, 24, pal ? rgb[i][0] : g, pal ? rgb[i][1] : g, pal ? rgb[i][2] : g);
-            if (i == color) ui_rect(x0 + 32 * cell + 20 + (i % 2) * 28, y0 + (i / 2) * 28 + 24, 32, 3, 255, 255, 0);
+        u32 k = ui_begin();
+        k |= ui_page("Pattern editor", "A: Paint  B: Save and exit  1: Colour-  2: Colour+");
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++) {
+                const uint8_t *c = rgb[px[y][x] & 15];
+                ui_fill(x0 + x * cell, y0 + y * cell, cell, cell, c[0], c[1], c[2]);
+            }
+        for (int i = 0; i <= 32; i += 8) {   /* guide lines every 8 pixels */
+            ui_fill(x0 + i * cell, y0, 1, 32 * cell, 70, 80, 110);
+            ui_fill(x0, y0 + i * cell, 32 * cell, 1, 70, 80, 110);
         }
-        ui_at(3, 60);
-        ui_put("color %2d  (%2d,%2d)", color, cx, cy);
-        u32 k = ui_poll();
+        int hx, hy;
+        bool ptr = ui_pointer(&hx, &hy);
+        if (ptr && hx >= x0 && hx < x0 + 32 * cell && hy >= y0 && hy < y0 + 32 * cell) {
+            cx = (hx - x0) / cell;
+            cy = (hy - y0) / cell;
+            if (ui_pointer_down()) px[cy][cx] = color;
+        }
+        ui_box(x0 + cx * cell - 1, y0 + cy * cell - 1, cell + 2, cell + 2, 255, 40, 40);
+        for (int i = 0; i < 16; i++) {   /* palette: click a colour */
+            int bx = sx + (i % 4) * 42, by = y0 + (i / 4) * 42;
+            ui_fill(bx, by, 36, 36, rgb[i][0], rgb[i][1], rgb[i][2]);
+            ui_box(bx - 1, by - 1, 38, 38, i == color ? 255 : 90, i == color ? 216 : 100, i == color ? 96 : 130);
+            if (i == color) ui_box(bx - 2, by - 2, 40, 40, 255, 216, 96);
+            if (ui_pointer_in(bx, by, 36, 36) && (k & UI_A)) color = i;
+        }
+        ui_label(sx, y0 + 4 * 42 + 6, 17, 0xECF0F8FF, "Colour %d", color);
+        ui_label(sx, y0 + 4 * 42 + 30, 15, 0x96A2BCFF, "Pixel %d, %d", cx, cy);
+        bool done = ui_button(sx, y0 + 4 * 42 + 62, 168, 40, "Save and exit");
+        ui_end();
         if (k & UI_UP) cy = (cy + 31) & 31;
         if (k & UI_DOWN) cy = (cy + 1) & 31;
         if (k & UI_LEFT) cx = (cx + 31) & 31;
         if (k & UI_RIGHT) cx = (cx + 1) & 31;
-        if (k & (UI_PLUS | UI_ONE)) color = (color + 1) & 15;
-        if (k & (UI_MINUS | UI_TWO)) color = (color + 15) & 15;
-        if ((k & UI_A) || ((ui_held() & UI_A) && (k & UI_ANY_DIR))) px[cy][cx] = color;
-        if (k & UI_B) break;
+        if (k & (UI_PLUS | UI_TWO)) color = (color + 1) & 15;
+        if (k & (UI_MINUS | UI_ONE)) color = (color + 15) & 15;
+        if (!ptr && ((k & UI_A) || ((ui_held() & UI_A) && (k & UI_ANY_DIR)))) px[cy][cx] = color;
+        if (done || (k & UI_B)) break;
     }
     ac_set_pattern_pixels(s, p, slot, px);
-    ui_reset();
 }
 
 static void pattern_row(int i, char *out, size_t n, void *ctx)
@@ -488,7 +486,7 @@ static int tile_index(const ac_save_t *s, int x, int y)
 
 enum { LAYER_ITEMS, LAYER_GRASS, LAYER_BURIED, LAYERS };
 
-static void tile_draw(const ac_save_t *s, int x, int y, int layer, int ox, int oy, int cell, bool cursor)
+static void tile_draw(const ac_save_t *s, int x, int y, int layer, int ox, int oy, int cell)
 {
     int idx = tile_index(s, x, y), px = ox + x * cell, py = oy + y * cell;
     rgb_t c;
@@ -502,72 +500,58 @@ static void tile_draw(const ac_save_t *s, int x, int y, int layer, int ox, int o
         int code = ac_town_item(s, idx);
         c = ac_is_gc(s) ? gc_color(code) : accf_color(code);
     }
-    ui_rect(px, py, cell, cell, c.r, c.g, c.b);
-    if (x % 16 == 0 || y % 16 == 0) {   /* acre borders */
-        if (x % 16 == 0) ui_rect(px, py, 1, cell, 90, 90, 90);
-        if (y % 16 == 0) ui_rect(px, py, cell, 1, 90, 90, 90);
-    }
-    if (cursor) {
-        ui_rect(px - 1, py - 1, cell + 2, 1, 255, 0, 0);
-        ui_rect(px - 1, py + cell, cell + 2, 1, 255, 0, 0);
-        ui_rect(px - 1, py - 1, 1, cell + 2, 255, 0, 0);
-        ui_rect(px + cell, py - 1, 1, cell + 2, 255, 0, 0);
-    }
+    ui_fill(px, py, cell, cell, c.r, c.g, c.b);
 }
 
 static void ed_townmap(pctx_t *c)
 {
     ac_save_t *s = c->s;
-    const int W = 80, H = ac_is_accf(s) ? 80 : 96, cell = 4;
-    int ox = ui_px_x(1), oy = ui_px_y(2), cx = 0, cy = 0, layer = LAYER_ITEMS;
+    const int W = 80, H = ac_is_accf(s) ? 80 : 96, cell = ac_is_accf(s) ? 5 : 4, ox = 12, oy = 50;
+    const int rx = ox + W * cell + 16, rw = ui_screen_w() - rx - 12;
+    int cx = 0, cy = 0, layer = LAYER_ITEMS;
     int brush = s->prof.empty_item;
-    static const char *const LN[] = { "items", "grass wear", "buried" };
-    ui_clear();
-    ui_header("Town map");
-    ui_footer("A:Paint 2:Grab +:Brush 1:Layer B:Back");
+    static const char *const LN[] = { "Items", "Grass wear", "Buried" };
     for (;;) {
+        u32 k = ui_begin();
+        k |= ui_page("Town map", "A: Paint  2: Grab  +: Brush  1: Layer  B: Back");
         for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++) tile_draw(s, x, y, layer, ox, oy, cell, false);
-        bool redraw = false;
-        while (!redraw) {
-            tile_draw(s, cx, cy, layer, ox, oy, cell, true);
-            char t[48];
-            int code = ac_town_item(s, tile_index(s, cx, cy));
-            ui_at(2, 44);
-            ui_put("%-34.34s", "");
-            ui_at(2, 44);
-            ui_put("(%2d,%2d) %s", cx, cy, LN[layer]);
-            ui_at(3, 44);
-            ui_put("%04X %-28.28s", code, item_str(s, code, t, sizeof t));
-            ui_at(5, 44);
-            ui_put("Brush: %04X %-24.24s", brush, item_str(s, brush, t, sizeof t));
-            if (layer == LAYER_BURIED && !ac_is_gc(s)) {
-                ui_at(7, 44);
-                ui_put("A toggles buried");
-            }
-            u32 k = ui_poll();
-            int ox_ = cx, oy_ = cy;
-            if (k & UI_UP) cy = cy > 0 ? cy - 1 : cy;
-            if (k & UI_DOWN) cy = cy < H - 1 ? cy + 1 : cy;
-            if (k & UI_LEFT) cx = cx > 0 ? cx - 1 : cx;
-            if (k & UI_RIGHT) cx = cx < W - 1 ? cx + 1 : cx;
-            bool a = (k & UI_A) || ((ui_held() & UI_A) && (k & UI_ANY_DIR));
-            if (k & UI_B) { ui_reset(); return; }
-            if (k & UI_ONE) { layer = (layer + 1) % LAYERS; if (ac_is_gc(s)) layer = LAYER_ITEMS; redraw = true; }
-            if (k & UI_TWO) brush = ac_town_item(s, tile_index(s, cx, cy));
-            if (k & UI_PLUS) {
-                int it;
-                if (pick_item(s, "Brush item", brush, &it)) brush = it;
-                ui_clear();
-                ui_header("Town map");
-                ui_footer("A:Paint 2:Grab +:Brush 1:Layer B:Back");
-                redraw = true;
-            }
-            if (a && layer == LAYER_BURIED && !ac_is_gc(s)) {
-                if (k & UI_A) ac_toggle_buried(s, cx, cy % 16, ac_is_accf(s) ? (cy / 16) * 5 + cx / 16 : 0);
-            } else if (a && layer == LAYER_ITEMS) ac_set_town_item(s, tile_index(s, cx, cy), brush);
-            if (ox_ != cx || oy_ != cy || a) tile_draw(s, ox_, oy_, layer, ox, oy, cell, false);
+            for (int x = 0; x < W; x++) tile_draw(s, x, y, layer, ox, oy, cell);
+        for (int a = 0; a <= W; a += 16) ui_fill(ox + a * cell, oy, 1, H * cell, 90, 90, 110);   /* acre borders */
+        for (int a = 0; a <= H; a += 16) ui_fill(ox, oy + a * cell, W * cell, 1, 90, 90, 110);
+        int hx, hy;
+        bool ptr = ui_pointer(&hx, &hy), onmap = ptr && hx >= ox && hx < ox + W * cell && hy >= oy && hy < oy + H * cell;
+        if (onmap) { cx = (hx - ox) / cell; cy = (hy - oy) / cell; }
+        ui_box(ox + cx * cell - 1, oy + cy * cell - 1, cell + 2, cell + 2, 255, 40, 40);
+        char t[48];
+        int code = ac_town_item(s, tile_index(s, cx, cy));
+        ui_label(rx, 52, 17, 0xFFD860FF, "(%d, %d)", cx, cy);
+        ui_label(rx, 76, 15, 0x96A2BCFF, "%s layer", LN[layer]);
+        ui_label(rx, 100, 15, 0xECF0F8FF, "%04X", code);
+        ui_label(rx, 118, 15, 0xECF0F8FF, "%.24s", item_str(s, code, t, sizeof t));
+        ui_label(rx, 150, 15, 0x96A2BCFF, "Brush %04X", brush);
+        ui_label(rx, 168, 15, 0xECF0F8FF, "%.24s", item_str(s, brush, t, sizeof t));
+        if (layer == LAYER_BURIED && !ac_is_gc(s)) ui_label(rx, 196, 14, 0x96A2BCFF, "A toggles buried");
+        bool bl = !ac_is_gc(s) && ui_button(rx, 224, rw, 34, "Next layer");
+        bool bb = ui_button(rx, 266, rw, 34, "Pick brush...");
+        bool bg = ui_button(rx, 308, rw, 34, "Grab item");
+        bool bk = ui_button(rx, 366, rw, 34, "Back");
+        ui_end();
+        bool a_press = (k & UI_A) && (!ptr || onmap);
+        bool a = a_press || (ui_pointer_down() && onmap) || ((ui_held() & UI_A) && (k & UI_ANY_DIR));
+        if (k & UI_UP) cy = cy > 0 ? cy - 1 : cy;
+        if (k & UI_DOWN) cy = cy < H - 1 ? cy + 1 : cy;
+        if (k & UI_LEFT) cx = cx > 0 ? cx - 1 : cx;
+        if (k & UI_RIGHT) cx = cx < W - 1 ? cx + 1 : cx;
+        if (bk || (k & UI_B)) return;
+        if ((k & UI_ONE) || bl) { layer = (layer + 1) % LAYERS; if (ac_is_gc(s)) layer = LAYER_ITEMS; }
+        if ((k & UI_TWO) || bg) brush = ac_town_item(s, tile_index(s, cx, cy));
+        if ((k & UI_PLUS) || bb) {
+            int it;
+            if (pick_item(s, "Brush item", brush, &it)) brush = it;
         }
+        if (a && layer == LAYER_BURIED && !ac_is_gc(s)) {
+            if (a_press) ac_toggle_buried(s, cx, cy % 16, ac_is_accf(s) ? (cy / 16) * 5 + cx / 16 : 0);
+        } else if (a && layer == LAYER_ITEMS) ac_set_town_item(s, tile_index(s, cx, cy), brush);
     }
 }
 

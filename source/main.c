@@ -211,6 +211,37 @@ static void do_save(void)
     if (ok) ui_message("Save", "Saved. Checksums updated.");
 }
 
+/* Looks for a newer release at start-up (B skips). True when one was installed and the app should exit. */
+static bool update_check(void)
+{
+    if (WIIUPDATE_Start("quatric", "actoolkit-wii", VERSION) != 0) return false;
+    for (int f = 0; WIIUPDATE_State() == WIIUPDATE_CHECKING && f < 60 * 15; f++) {
+        u32 k = ui_begin();
+        k |= ui_page("ACToolkit for Wii " VERSION, "B: Skip");
+        ui_label(ui_screen_w() / 2 - ui_text_w("Checking for updates...", 20) / 2, 200, 20, 0xECF0F8FF, "Checking for updates...");
+        ui_end();
+        if (k & UI_B) { WIIUPDATE_Cancel(); return false; }
+    }
+    if (WIIUPDATE_State() != WIIUPDATE_AVAILABLE) return false;
+    char m[240];
+    snprintf(m, sizeof m, "%s%s", WIIUPDATE_Message(), WIIUPDATE_CanInstall() ? "\n\nInstall it now over this copy?" : "\n\nGet it from the releases page.");
+    if (!WIIUPDATE_CanInstall() || !ui_confirm("Update available", m) || WIIUPDATE_Install() != 0) return false;
+    while (WIIUPDATE_InstallState() == WIIUPDATE_INSTALL_DOWNLOADING || WIIUPDATE_InstallState() == WIIUPDATE_INSTALL_EXTRACTING) {
+        ui_begin();
+        ui_page("Updating", "");
+        int w = 400, x = (ui_screen_w() - w) / 2, pr = WIIUPDATE_Progress();
+        ui_label(x, 190, 20, 0xECF0F8FF, "%s", WIIUPDATE_InstallState() == WIIUPDATE_INSTALL_DOWNLOADING ? "Downloading..." : "Unpacking...");
+        ui_fill(x, 230, w, 24, 14, 18, 36);
+        ui_fill(x, 230, w * pr / 100, 24, 255, 216, 96);
+        ui_box(x, 230, w, 24, 90, 108, 170);
+        ui_end();
+    }
+    if (WIIUPDATE_InstallState() == WIIUPDATE_INSTALL_DONE) return true;
+    snprintf(m, sizeof m, "The update failed (%s). This copy is unchanged.", WIIUPDATE_InstallError());
+    ui_message("Update", m);
+    return false;
+}
+
 static void quit_app(void)
 {
     if (g_src != SRC_NONE && g_save.modified && !ui_confirm("Unsaved changes", "Quit without saving?")) return;
@@ -226,16 +257,15 @@ int main(int argc, char **argv)
     files_init();
     if (argc > 0 && argv[0]) WIIUPDATE_SetAppPath(argv[0]);
     WIIUPDATE_SetUpdateFiles(update_files);
-    if (WIIUPDATE_CheckConsole("quatric", "actoolkit-wii", VERSION, NULL) == WIIUPDATE_UPDATED) {   /* B skips */
+    if (update_check()) {
         ui_message("Updated", "ACToolkit for Wii was updated. Start it again from the Homebrew Channel.");
         ui_shutdown();
         exit(0);
     }
-    ui_clear();
     ui_message("ACToolkit for Wii " VERSION,
                "Animal Crossing save editor for City Folk, Animal Crossing (GameCube), AC Deluxe and Doubutsu no Mori e+.\n\n"
                "A port of ACToolkit (Linux). Save reading by GodModeWii.\n\n"
-               "Controls: D-pad move, A select, B back, +/-/1/2 as shown at the bottom. Hold the Wii Remote sideways.\n"
+               "Point at the screen and press A, or use the D-pad. B goes back. The buttons along the bottom show what the other Wii Remote buttons do.\n"
                "Always keep a backup of your saves.");
     for (;;) {
         static const char *const nofile[] = { "Open a save from SD / USB", "Open City Folk from the Wii NAND", "Open from a GameCube memory card",
