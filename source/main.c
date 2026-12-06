@@ -23,10 +23,15 @@ static int g_chn;
 static mc_save_t g_mc;
 static uint8_t *g_pack;
 static size_t g_packlen;
+static uint8_t *g_orig;   /* the save exactly as it was opened, for backups */
+static size_t g_origlen;
+static bool g_backed;     /* g_orig is already on the SD card */
 
 static void unload(void)
 {
     ac_free(&g_save);
+    free(g_orig);
+    g_orig = NULL;
     g_src = SRC_NONE;
 }
 
@@ -35,6 +40,10 @@ static bool opened(ac_save_t *s, src_t src)
     unload();
     g_save = *s;
     g_src = src;
+    g_backed = false;
+    g_origlen = g_save.len;
+    g_orig = malloc(g_origlen);
+    if (g_orig) memcpy(g_orig, g_save.data, g_origlen);
     char b[400], crc[400];
     int bad = ac_check_all_crc(&g_save, crc, sizeof crc);
     snprintf(b, sizeof b, "%s\n%s", g_save.prof.display_name, bad ? "Some checksums don't match (they're fixed when you save):\n" : "All checksums are valid.");
@@ -123,6 +132,21 @@ static void stamp(char *out, size_t n)
     strftime(out, n, "%Y%m%d-%H%M%S", tm);
 }
 
+/* Copy the save as it was opened to ACToolkit/backup-<date>.<ext> on the SD card or USB drive. */
+static bool backup_original(bool show)
+{
+    char dir[200], path[300], st[32];
+    if (!g_orig) { if (show) ui_message("Backup", "Out of memory, no backup made."); return false; }
+    if (!sd_dir(dir, sizeof dir)) { if (show) ui_message("Backup", "No SD card or USB drive is mounted."); return false; }
+    stamp(st, sizeof st);
+    snprintf(path, sizeof path, "%s/backup-%s.%s", dir, st,
+             ac_is_accf(&g_save) ? "dat" : g_save.container == CT_GCS ? "gcs" : g_save.container == CT_GC_RAW ? "bin" : "gci");
+    if (!write_whole(path, g_orig, g_origlen)) { if (show) ui_message("Backup", "Couldn't write the backup file."); return false; }
+    g_backed = true;
+    if (show) { char m[340]; snprintf(m, sizeof m, "The save as it was opened is backed up to\n%s", path); ui_message("Backup", m); }
+    return true;
+}
+
 static bool save_nand(void)
 {
     char dir[200], bk[300], stampb[32];
@@ -177,8 +201,11 @@ static void do_save(void)
     bool ok = false;
     switch (g_src) {
     case SRC_NAND: ok = save_nand(); break;
-    case SRC_CARD: ok = save_card(); break;
-    case SRC_FILE: ok = ac_save(&g_save, NULL); if (!ok) ui_message("Save", "Couldn't write the file."); break;
+    case SRC_CARD:
+    case SRC_FILE:
+        if (!g_backed && !backup_original(false) && !ui_confirm("No backup", "Couldn't back up the original save. Write anyway?")) return;
+        if (g_src == SRC_CARD) { ok = save_card(); break; }
+        ok = ac_save(&g_save, NULL); if (!ok) ui_message("Save", "Couldn't write the file."); break;
     default: save_as(); return;
     }
     if (ok) ui_message("Save", "Saved. Checksums updated.");
@@ -214,7 +241,7 @@ int main(int argc, char **argv)
         static const char *const nofile[] = { "Open a save from SD / USB", "Open City Folk from the Wii NAND", "Open from a GameCube memory card",
                                               "Load pack.bin (villager data)", "Quit" };
         static const char *const loaded[] = { "Player", "Town", "Shops and storage", "Houses", "Villagers", "Stalk market", "Collections (museum, encyclopedia)",
-                                              "Downloadable content", "Tools", "Save", "Save as...", "Open another save", "Quit" };
+                                              "Downloadable content", "Tools", "Save", "Save as...", "Back up the original save", "Open another save", "Quit" };
         char title[160];
         if (g_src == SRC_NONE) {
             int r = ui_menu("ACToolkit for Wii", nofile, 5, 0);
@@ -227,7 +254,7 @@ int main(int argc, char **argv)
         }
         snprintf(title, sizeof title, "%s%s", g_save.prof.display_name, g_save.modified ? "  *modified*" : "");
         static int cur;
-        int r = ui_menu(title, loaded, 13, cur);
+        int r = ui_menu(title, loaded, 14, cur);
         if (r >= 0) cur = r;
         switch (r) {
         case 0: ed_player(&g_save); break;
@@ -241,10 +268,11 @@ int main(int argc, char **argv)
         case 8: ed_tools(&g_save); break;
         case 9: do_save(); break;
         case 10: save_as(); break;
-        case 11:
+        case 11: backup_original(true); break;
+        case 12:
             if (!g_save.modified || ui_confirm("Unsaved changes", "Close this save without saving?")) unload();
             break;
-        case 12:
+        case 13:
         case -1: quit_app(); break;
         }
     }
