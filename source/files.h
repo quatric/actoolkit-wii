@@ -15,6 +15,7 @@ bool sd_dir(char *out, size_t n);                           /* "sd:/ACToolkit" (
 
 /* Wii saves on the NAND: ACCF's RVFOREST.DAT under /title/00010000/<RUUE|RUUP|RUUJ|RUUK>/data. */
 #define NAND_PREFIX "nand:"
+extern char nand_diag[240];   /* why nand_find_accf found nothing */
 int nand_find_accf(char paths[4][64]);                      /* how many ACCF saves are installed */
 uint8_t *nand_read(const char *path, size_t *len, int *err);
 bool nand_write(const char *path, const uint8_t *buf, size_t len, int *err);

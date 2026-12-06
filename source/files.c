@@ -162,37 +162,58 @@ bool browse_file(const char *title, char *out, size_t n)
 
 /* ---------------------------------------------------------------- NAND */
 
-/* City Folk's save: /title/00010000/525555xx/data/rvforest.dat (xx = the region: E, P, J, K ...). Every 525555xx
- * title found on the NAND is offered; the file name is tried in lower case, then upper case. */
-static bool nand_file_ok(const char *p)
+/* City Folk's save: /title/00010000/525555xx/data/rvforest.dat (xx = the region: E, P, J, K ...). The four known
+ * regions are tried directly, then every 525555xx title found on the NAND; the file name is tried in lower case, then
+ * upper case. nand_diag says what failed when nothing opens. */
+char nand_diag[240];
+
+static bool nand_try(const char *p, char paths[4][64], int *n)
 {
+    for (int i = 0; i < *n; i++)
+        if (!strcmp(paths[i], p)) return true;
     s32 fd = ISFS_Open(p, ISFS_OPEN_READ);
-    if (fd < 0) return false;
+    if (fd < 0) {
+        size_t l = strlen(nand_diag);
+        snprintf(nand_diag + l, sizeof nand_diag - l, "%s: error %d\n", p + 16, (int)fd);   /* from the title id on */
+        return false;
+    }
     ISFS_Close(fd);
+    snprintf(paths[(*n)++], 64, "%s", p);
     return true;
+}
+
+static void nand_try_title(const char *id, char paths[4][64], int *n)
+{
+    static const char *const NAMES[2] = { "rvforest.dat", "RVFOREST.DAT" };
+    for (int k = 0; k < 2 && *n < 4; k++) {
+        char p[64];
+        snprintf(p, sizeof p, "/title/00010000/%s/data/%s", id, NAMES[k]);
+        if (nand_try(p, paths, n)) break;
+    }
 }
 
 int nand_find_accf(char paths[4][64])
 {
-    static const char *const NAMES[2] = { "rvforest.dat", "RVFOREST.DAT" };
+    static const char *const IDS[4] = { "52555545", "52555550", "5255554a", "5255554b" };   /* RUUE RUUP RUUJ RUUK */
     int n = 0;
+    nand_diag[0] = 0;
+    if (!nand_ok) { snprintf(nand_diag, sizeof nand_diag, "The NAND filesystem could not be started."); return 0; }
+    for (int i = 0; i < 4; i++) nand_try_title(IDS[i], paths, &n);
     u32 cnt = 0;
-    if (!nand_ok) return 0;
-    if (ISFS_ReadDir("/title/00010000", NULL, &cnt) < 0 || !cnt) return 0;
+    s32 r = ISFS_ReadDir("/title/00010000", NULL, &cnt);
+    if (r < 0 || !cnt) {
+        size_t l = strlen(nand_diag);
+        snprintf(nand_diag + l, sizeof nand_diag - l, "Listing /title/00010000: error %d\n", (int)r);
+        return n;
+    }
     char *list = memalign(32, cnt * 13 + 32);
-    if (!list) return 0;
+    if (!list) return n;
     memset(list, 0, cnt * 13 + 32);
-    if (ISFS_ReadDir("/title/00010000", list, &cnt) >= 0) {
+    if (ISFS_ReadDir("/title/00010000", list, &cnt) >= 0)
         for (u32 i = 0; i < cnt && n < 4; i++) {
             const char *id = list + i * 13;
-            if (strncasecmp(id, "525555", 6) || strlen(id) != 8) continue;
-            for (int k = 0; k < 2; k++) {
-                char p[64];
-                snprintf(p, sizeof p, "/title/00010000/%s/data/%s", id, NAMES[k]);
-                if (nand_file_ok(p)) { snprintf(paths[n++], 64, "%s", p); break; }
-            }
+            if (!strncasecmp(id, "525555", 6) && strlen(id) == 8) nand_try_title(id, paths, &n);
         }
-    }
     free(list);
     return n;
 }

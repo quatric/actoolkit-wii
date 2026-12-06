@@ -69,7 +69,12 @@ static void open_nand(void)
 {
     char paths[4][64], err[120];
     int n = nand_find_accf(paths);
-    if (!n) { ui_message("NAND", "No Animal Crossing: City Folk save was found on the Wii's NAND (or the NAND can't be read with this IOS)."); return; }
+    if (!n) {
+        char m[480];
+        snprintf(m, sizeof m, "No City Folk save could be opened from the Wii's NAND.\n\n%s\nError -102 means this IOS does not let the app read another title's data; start the app under an IOS that allows NAND access (for example through the Homebrew Channel's IOS choice or a cIOS).", nand_diag);
+        ui_message("NAND", m);
+        return;
+    }
     static const char *const names[4] = { "ACCF save", "ACCF save", "ACCF save", "ACCF save" };
     const char *m[4];
     char l[4][100];
