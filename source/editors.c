@@ -720,7 +720,7 @@ static void villager_menu(ac_save_t *s, int slot, const uint8_t *pack, size_t pa
             if (pe) {
                 ac_write_villager_template(s, slot, nid, pe, 408);   /* names, catchphrases, outfit, species, personality */
                 if (!ac_write_villager_model(s, slot, villager_model(nid)))
-                    ui_message("Villager data", "Written, but the game only has this villager's model on its disc, so they may still look like the old resident.");
+                    ui_message("Villager data", "Written, but there's no model for this villager id, so they may still look like the old resident.");
             }
             else {
                 ac_set_resident_id(s, slot, nid);
