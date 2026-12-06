@@ -26,6 +26,7 @@ static size_t g_packlen;
 static uint8_t *g_orig;   /* the save exactly as it was opened, for backups */
 static size_t g_origlen;
 static bool g_backed;     /* g_orig is already on the SD card */
+static char g_note[360];  /* what the last save did about a backup, shown in its confirmation */
 
 static void unload(void)
 {
@@ -148,6 +149,7 @@ static bool backup_original(bool show)
              ac_is_accf(&g_save) ? "dat" : g_save.container == CT_GCS ? "gcs" : g_save.container == CT_GC_RAW ? "bin" : "gci");
     if (!write_whole(path, g_orig, g_origlen)) { if (show) ui_message("Backup", "Couldn't write the backup file."); return false; }
     g_backed = true;
+    snprintf(g_note, sizeof g_note, "The original was backed up to\n%s", path);
     if (show) { char m[340]; snprintf(m, sizeof m, "The save as it was opened is backed up to\n%s", path); ui_message("Backup", m); }
     return true;
 }
@@ -157,15 +159,18 @@ static bool save_nand(void)
     char dir[200], bk[300], stampb[32];
     int err, e2;
     size_t olen;
+    g_note[0] = 0;
     /* back the NAND save up to the SD card first */
     uint8_t *old = nand_read(g_save.path + strlen(NAND_PREFIX), &olen, &e2);
     if (!old) { ui_message("Save", "Can't reach the save on the NAND, nothing was written."); return false; }
     if (sd_dir(dir, sizeof dir)) {
         stamp(stampb, sizeof stampb);
         snprintf(bk, sizeof bk, "%s/RVFOREST-%s.bak", dir, stampb);
-        write_whole(bk, old, olen);
+        if (!write_whole(bk, old, olen) && !ui_confirm("No backup", "The backup could not be written. Write the save anyway?")) { free(old); return false; }
+        snprintf(g_note, sizeof g_note, "The old save was backed up to\n%s", bk);
     } else if (!ui_confirm("No backup", "There's no SD card or USB drive to back the old save up to. Write anyway?")) { free(old); return false; }
     free(old);
+    if (!g_note[0]) snprintf(g_note, sizeof g_note, "No backup was made.");
     ac_prepare(&g_save);
     if (!nand_write(g_save.path + strlen(NAND_PREFIX), g_save.data, g_save.len, &err)) {
         char m[200];
@@ -213,7 +218,11 @@ static void do_save(void)
         ok = ac_save(&g_save, NULL); if (!ok) ui_message("Save", "Couldn't write the file."); break;
     default: save_as(); return;
     }
-    if (ok) ui_message("Save", "Saved. Checksums updated.");
+    if (ok) {
+        char m[440];
+        snprintf(m, sizeof m, "Saved. Checksums updated.\n\n%s", g_note[0] ? g_note : "No backup was made.");
+        ui_message("Save", m);
+    }
 }
 
 /* Looks for a newer release at start-up (B skips). True when one was installed and the app should exit. */

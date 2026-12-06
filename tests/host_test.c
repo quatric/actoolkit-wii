@@ -28,6 +28,16 @@ int main(void)
     ac_write_string(s, ac_player_offset(s, 1) + s->prof.p_name, "Tom", 8);
     ac_get_player_name(s, 1, buf, sizeof buf);
     assert(!strcmp(buf, "Tom"));
+    {   /* a town-name copy tied to another player's special byte must be renamed too */
+        size_t po = ac_player_offset(s, 0);
+        s->data[po + 0x7EE2] = 0x12, s->data[po + 0x7EE3] = 0x34;
+        ac_write_string(s, po + s->prof.p_town_name, "Old", 8);
+        memcpy(s->data + 0x30000, s->data + po + 0x7EE2, 18);
+        s->data[0x30012] = 7;
+        assert(ac_update_town_name(s, 0, "Newtown") >= 2);
+        ac_get_town_name(s, 0, buf, sizeof buf);
+        assert(!strcmp(buf, "Newtown") && s->data[0x30002] == 0 && s->data[0x30003] == 'N' && s->data[0x30012] == 7);
+    }
     ac_set_town_name(s, "Nook", 0);   /* the town name reaches the edited player even if the save looks empty */
     ac_get_town_name(s, 0, buf, sizeof buf);
     assert(!strcmp(buf, "Nook"));

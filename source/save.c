@@ -541,29 +541,16 @@ static int replace_name_everywhere(ac_save_t *s, const uint8_t *pat, int plen, i
     return count;
 }
 
-static void utf16_name(const ac_save_t *s, const char *name, uint8_t out[16])
-{
-    memset(out, 0, 16);
-    const char *p = name;
-    for (int i = 0; i < 8 && *p; i++) {
-        int cp = utf8_get(&p);
-        if (cp >= 0x10000) cp = '?';
-        out[i * 2] = cp >> 8, out[i * 2 + 1] = cp;
-    }
-    (void)s;
-}
-
+/* Patterns are built from the raw bytes in the save, so the match is exact whatever the name holds. The town
+ * name is replaced wherever town_id + name appear, for every player (their special bytes differ). */
 int ac_update_town_name(ac_save_t *s, int p, const char *new_name)
 {
     if (ac_is_gc(s)) return 0;
     size_t po = ac_player_offset(s, p);
-    uint8_t pat[19];
-    pat[0] = ac_u8(s, 0x7EE2 + po), pat[1] = ac_u8(s, 0x7EE2 + po + 1);
-    char old[64];
-    ac_get_town_name(s, p, old, sizeof(old));
-    utf16_name(s, old, pat + 2);
-    pat[18] = ac_get_special_byte(s, p);
-    return replace_name_everywhere(s, pat, 19, 2, new_name);
+    uint8_t pat[18];
+    memcpy(pat, s->data + po + 0x7EE2, 2);
+    memcpy(pat + 2, s->data + po + s->prof.p_town_name, 16);
+    return replace_name_everywhere(s, pat, 18, 2, new_name);
 }
 
 int ac_update_player_name(ac_save_t *s, int p, const char *new_name)
@@ -571,13 +558,10 @@ int ac_update_player_name(ac_save_t *s, int p, const char *new_name)
     if (ac_is_gc(s)) return 0;
     size_t po = ac_player_offset(s, p);
     uint8_t pat[35];
-    pat[0] = ac_u8(s, 0x7EE2 + po), pat[1] = ac_u8(s, 0x7EE2 + po + 1);
-    char tmp[64];
-    ac_get_town_name(s, p, tmp, sizeof(tmp));
-    utf16_name(s, tmp, pat + 2);
+    memcpy(pat, s->data + po + 0x7EE2, 2);
+    memcpy(pat + 2, s->data + po + s->prof.p_town_name, 16);
     pat[18] = ac_get_special_byte(s, p);
-    ac_get_player_name(s, p, tmp, sizeof(tmp));
-    utf16_name(s, tmp, pat + 19);
+    memcpy(pat + 19, s->data + po + s->prof.p_name, 16);
     return replace_name_everywhere(s, pat, 35, 19, new_name);
 }
 
