@@ -5,7 +5,7 @@ to C and the Wii's controllers, with save reading from [GodModeWii](https://gith
 
 | Game | Where the save comes from |
 | --- | --- |
-| Animal Crossing: City Folk (and Deluxe) | the Wii NAND, an SD / USB `RVFOREST.DAT`, or a Wii `data.bin` backup |
+| Animal Crossing: City Folk (and Deluxe) | the Wii NAND (`/title/00010000/525555xx/data/rvforest.dat`), an SD / USB `RVFOREST.DAT`, or a Wii `data.bin` backup |
 | Animal Crossing (GameCube), AC Deluxe | a GameCube memory card in slot A / B (original Wii), or an SD / USB `.gci`, `.gcs`, 2 MB raw `.bin` / `.sav` |
 | Doubutsu no Mori e+ | the same GameCube sources |
 

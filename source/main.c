@@ -265,8 +265,7 @@ int main(int argc, char **argv)
     ui_message("ACToolkit for Wii " VERSION,
                "Animal Crossing save editor for City Folk, Animal Crossing (GameCube), AC Deluxe and Doubutsu no Mori e+.\n\n"
                "A port of ACToolkit (Linux). Save reading by GodModeWii.\n\n"
-               "Point at the screen and press A, or use the D-pad. B goes back. The buttons along the bottom show what the other Wii Remote buttons do.\n"
-               "Always keep a backup of your saves.");
+               "Point at the screen and press A, or use the D-pad. B goes back. The buttons along the bottom show what the other Wii Remote buttons do.");
     for (;;) {
         static const char *const nofile[] = { "Open a save from SD / USB", "Open City Folk from the Wii NAND", "Open from a GameCube memory card",
                                               "Load pack.bin (villager data)", "Quit" };

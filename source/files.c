@@ -162,20 +162,38 @@ bool browse_file(const char *title, char *out, size_t n)
 
 /* ---------------------------------------------------------------- NAND */
 
-static const char *const ACCF_IDS[4] = { "52555545", "52555550", "5255554A", "5255554B" };   /* RUUE RUUP RUUJ RUUK */
+/* City Folk's save: /title/00010000/525555xx/data/rvforest.dat (xx = the region: E, P, J, K ...). Every 525555xx
+ * title found on the NAND is offered; the file name is tried in lower case, then upper case. */
+static bool nand_file_ok(const char *p)
+{
+    s32 fd = ISFS_Open(p, ISFS_OPEN_READ);
+    if (fd < 0) return false;
+    ISFS_Close(fd);
+    return true;
+}
 
 int nand_find_accf(char paths[4][64])
 {
+    static const char *const NAMES[2] = { "rvforest.dat", "RVFOREST.DAT" };
     int n = 0;
+    u32 cnt = 0;
     if (!nand_ok) return 0;
-    for (int i = 0; i < 4; i++) {
-        char p[64];
-        snprintf(p, sizeof p, "/title/00010000/%s/data/RVFOREST.DAT", ACCF_IDS[i]);
-        s32 fd = ISFS_Open(p, ISFS_OPEN_READ);
-        if (fd < 0) continue;
-        ISFS_Close(fd);
-        snprintf(paths[n++], 64, "%s", p);
+    if (ISFS_ReadDir("/title/00010000", NULL, &cnt) < 0 || !cnt) return 0;
+    char *list = memalign(32, cnt * 13 + 32);
+    if (!list) return 0;
+    memset(list, 0, cnt * 13 + 32);
+    if (ISFS_ReadDir("/title/00010000", list, &cnt) >= 0) {
+        for (u32 i = 0; i < cnt && n < 4; i++) {
+            const char *id = list + i * 13;
+            if (strncasecmp(id, "525555", 6) || strlen(id) != 8) continue;
+            for (int k = 0; k < 2; k++) {
+                char p[64];
+                snprintf(p, sizeof p, "/title/00010000/%s/data/%s", id, NAMES[k]);
+                if (nand_file_ok(p)) { snprintf(paths[n++], 64, "%s", p); break; }
+            }
+        }
     }
+    free(list);
     return n;
 }
 
