@@ -11,6 +11,7 @@
 #include "mcard.h"
 #include "save.h"
 #include "ui.h"
+#include <wiiupdate.h>
 
 #define VERSION "2.0.0"
 
@@ -191,10 +192,19 @@ static void quit_app(void)
     exit(0);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    static const char *const update_files[] = { "boot.dol", "meta.xml", "icon.png", NULL };
     ui_init();
     files_init();
+    if (argc > 0 && argv[0]) WIIUPDATE_SetAppPath(argv[0]);
+    WIIUPDATE_SetUpdateFiles(update_files);
+    if (WIIUPDATE_CheckConsole("quatric", "actoolkit-wii", VERSION, NULL) == WIIUPDATE_UPDATED) {   /* B skips */
+        ui_message("Updated", "ACToolkit for Wii was updated. Start it again from the Homebrew Channel.");
+        ui_shutdown();
+        exit(0);
+    }
+    ui_clear();
     ui_message("ACToolkit for Wii " VERSION,
                "Animal Crossing save editor for City Folk, Animal Crossing (GameCube), AC Deluxe and Doubutsu no Mori e+.\n\n"
                "A port of ACToolkit (Linux). Save reading by GodModeWii.\n\n"

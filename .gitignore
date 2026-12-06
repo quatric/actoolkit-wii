@@ -2,3 +2,5 @@ build/
 *.elf
 *.dol
 *.map
+libs/*/build/
+libs/*/lib/

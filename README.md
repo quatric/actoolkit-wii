@@ -41,7 +41,10 @@ game does. The C save handler is checked byte for byte against the Python origin
 
 D-pad moves, **A** selects, **B** goes back; the keys that do something else on a screen are listed in its bottom line (**+**,
 **-**, **1**, **2**). A Wii Remote held sideways, a Classic Controller and a GameCube pad all work. In the pattern and town map
-editors, hold **A** and move to paint.
+editors, hold **A** and move to paint. A USB keyboard works for navigation too, and text fields open the Wii-style on-screen
+keyboard (type with the Wii Remote pointer, or a USB keyboard).
+
+At start-up it checks GitHub for a newer release (B skips); **A** installs it over the running copy.
 
 ## Building
 
@@ -52,7 +55,7 @@ make                # actoolkit-wii.dol, copy it to apps/actoolkit-wii/boot.dol 
 make host-test      # the save handler's checks, on your computer
 ```
 
-Needs devkitPPC and libogc2 (`libfat`, `libwiiuse`, `libbte`, `libogc`). `tools/gen_data.py` regenerates `source/data_*.c`
+Needs devkitPPC and libogc2 (`libfat`, `libwiiuse`, `libbte`, `libogc`). The three libraries in `libs/` are built by `make`. `tools/gen_data.py` regenerates `source/data_*.c`
 from a checkout of the Linux version's Python databases (English names, ASCII only).
 
 ## Not ported
@@ -68,3 +71,5 @@ from a checkout of the Linux version's Python databases (English names, ASCII on
 source, with GC data from the [Animal Crossing decompilation](https://github.com/practice-1/ac-decomp), Nika (GC items and
 NPCs) and FinalHaunt (Deluxe mod references). `source/aes.*`, `sha1.*`, `md5.*`, the data.bin layout and the memory-card
 code come from [GodModeWii](https://github.com/quatric/GodModeWii), which is GPL-3.0, so this project is too.
+`libs/` bundles libwiiinput (controllers, keyboard, mouse; AGPL-3.0), libwiiosk (on-screen keyboard; zlib) and libwiiupdate
+(GitHub update check and installer, with mbedTLS and miniz; AGPL-3.0).

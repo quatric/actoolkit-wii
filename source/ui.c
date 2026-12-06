@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <input_wii.h>
+#include <wiiosk.h>
 #include <wiiuse/wpad.h>
 
 #define MARGIN_X 24
@@ -23,9 +25,7 @@ static int repeat_frames;
 void ui_init(void)
 {
     VIDEO_Init();
-    WPAD_Init();
-    PAD_Init();
-    WPAD_SetDataFormat(WPAD_CHAN_ALL, WPAD_FMT_BTNS_ACC_IR);
+    INPUT_Init();   /* libwiiinput: Wii Remote (+ Nunchuk), Classic, GC pad, USB keyboard and mouse */
     rmode = VIDEO_GetPreferredMode(NULL);
     xfb = (uint32_t *)MEM_K0_TO_K1(SYS_AllocateFramebuffer(rmode));
     VIDEO_Configure(rmode);
@@ -38,13 +38,14 @@ void ui_init(void)
     sw = rmode->fbWidth;
     sh = rmode->xfbHeight;
     CON_Init(xfb, MARGIN_X, MARGIN_Y, sw - 2 * MARGIN_X, sh - 2 * MARGIN_Y, sw * VI_DISPLAY_PIX_SZ);
+    INPUT_SetScreenSize(sw, sh);
     cols = (sw - 2 * MARGIN_X) / FONT_W;
     rows = (sh - 2 * MARGIN_Y) / FONT_H;
 }
 
 void ui_shutdown(void)
 {
-    for (int ch = 0; ch < WPAD_MAX_WIIMOTES; ch++) WPAD_Disconnect(ch);
+    INPUT_Shutdown();
 }
 
 int ui_cols(void) { return cols; }
@@ -58,65 +59,29 @@ int ui_px_y(int row) { return MARGIN_Y + row * FONT_H; }
 
 static u32 read_buttons(void)
 {
-    u32 out = 0;
-    WPAD_ScanPads();
-    PAD_ScanPads();
-    for (int ch = 0; ch < 4; ch++) {
-        u32 type;
-        if (WPAD_Probe(ch, &type) != WPAD_ERR_NONE) continue;
-        WPADData *d = WPAD_Data(ch);
-        u32 b = d->btns_h;
-        if (d->exp.type == WPAD_EXP_CLASSIC) {
-            u32 c = d->exp.classic.btns;
-            if (c & CLASSIC_CTRL_BUTTON_A) out |= UI_A;
-            if (c & CLASSIC_CTRL_BUTTON_B) out |= UI_B;
-            if (c & CLASSIC_CTRL_BUTTON_X) out |= UI_ONE;
-            if (c & CLASSIC_CTRL_BUTTON_Y) out |= UI_TWO;
-            if (c & CLASSIC_CTRL_BUTTON_UP) out |= UI_UP;
-            if (c & CLASSIC_CTRL_BUTTON_DOWN) out |= UI_DOWN;
-            if (c & CLASSIC_CTRL_BUTTON_LEFT) out |= UI_LEFT;
-            if (c & CLASSIC_CTRL_BUTTON_RIGHT) out |= UI_RIGHT;
-            if (c & (CLASSIC_CTRL_BUTTON_PLUS | CLASSIC_CTRL_BUTTON_FULL_R)) out |= UI_PLUS;
-            if (c & (CLASSIC_CTRL_BUTTON_MINUS | CLASSIC_CTRL_BUTTON_FULL_L)) out |= UI_MINUS;
-            if (c & CLASSIC_CTRL_BUTTON_HOME) out |= UI_HOME;
-        } else {
-            if (b & WPAD_BUTTON_A) out |= UI_A;
-            if (b & WPAD_BUTTON_B) out |= UI_B;
-            if (b & WPAD_BUTTON_PLUS) out |= UI_PLUS;
-            if (b & WPAD_BUTTON_MINUS) out |= UI_MINUS;
-            if (b & WPAD_BUTTON_1) out |= UI_ONE;
-            if (b & WPAD_BUTTON_2) out |= UI_TWO;
-            if (b & WPAD_BUTTON_HOME) out |= UI_HOME;
-            u32 up = WPAD_BUTTON_UP, dn = WPAD_BUTTON_DOWN, lf = WPAD_BUTTON_LEFT, rt = WPAD_BUTTON_RIGHT;
-            if (d->exp.type == WPAD_EXP_NUNCHUK) {   /* held upright: the D-pad is the D-pad */
-                if (b & up) out |= UI_UP;
-                if (b & dn) out |= UI_DOWN;
-                if (b & lf) out |= UI_LEFT;
-                if (b & rt) out |= UI_RIGHT;
-            } else {                                /* held sideways: the remote's "up" points screen-left */
-                if (b & up) out |= UI_LEFT;
-                if (b & lf) out |= UI_DOWN;
-                if (b & dn) out |= UI_RIGHT;
-                if (b & rt) out |= UI_UP;
-            }
-        }
+    INPUT_Update();
+    u32 b = INPUT_ButtonsHeld(), out = 0;   /* controllers, plus the keyboard and mouse mapped onto them */
+    if (b & WPAD_BUTTON_A) out |= UI_A;
+    if (b & WPAD_BUTTON_B) out |= UI_B;
+    if (b & WPAD_BUTTON_PLUS) out |= UI_PLUS;
+    if (b & WPAD_BUTTON_MINUS) out |= UI_MINUS;
+    if (b & WPAD_BUTTON_1) out |= UI_ONE;
+    if (b & WPAD_BUTTON_2) out |= UI_TWO;
+    if (b & WPAD_BUTTON_HOME) out |= UI_HOME;
+    u32 up = WPAD_BUTTON_UP, dn = WPAD_BUTTON_DOWN, lf = WPAD_BUTTON_LEFT, rt = WPAD_BUTTON_RIGHT;
+    if (!strcmp(INPUT_Source(), "Wiimote")) {   /* held sideways: the remote's "up" points screen-left */
+        if (b & up) out |= UI_LEFT;
+        if (b & lf) out |= UI_DOWN;
+        if (b & dn) out |= UI_RIGHT;
+        if (b & rt) out |= UI_UP;
+    } else {
+        if (b & up) out |= UI_UP;
+        if (b & dn) out |= UI_DOWN;
+        if (b & lf) out |= UI_LEFT;
+        if (b & rt) out |= UI_RIGHT;
     }
-    u16 g = 0;
-    for (int ch = 0; ch < 4; ch++) g |= PAD_ButtonsHeld(ch);
-    if (g & PAD_BUTTON_A) out |= UI_A;
-    if (g & PAD_BUTTON_B) out |= UI_B;
-    if (g & PAD_BUTTON_X) out |= UI_ONE;
-    if (g & PAD_BUTTON_Y) out |= UI_TWO;
-    if (g & PAD_BUTTON_UP) out |= UI_UP;
-    if (g & PAD_BUTTON_DOWN) out |= UI_DOWN;
-    if (g & PAD_BUTTON_LEFT) out |= UI_LEFT;
-    if (g & PAD_BUTTON_RIGHT) out |= UI_RIGHT;
-    if (g & PAD_TRIGGER_R) out |= UI_PLUS;
-    if (g & PAD_TRIGGER_L) out |= UI_MINUS;
-    if (g & PAD_BUTTON_START) out |= UI_HOME;
     return out;
 }
-
 u32 ui_poll(void)
 {
     VIDEO_WaitVSync();
@@ -389,46 +354,26 @@ bool ui_hex(const char *title, const char *label, uint32_t *val, int digits)
 /* An on-screen keyboard: printable ASCII in a grid, then DEL and OK. */
 bool ui_text(const char *title, char *buf, int maxchars)
 {
-    enum { GW = 16, N = 95 + 2 };
-    int cur = 'A' - 0x20, len = 0;
-    char text[96];
-    ui_ascii(text, sizeof text, buf);
-    len = strlen(text);
-    if (len > maxchars) { text[maxchars] = 0; len = maxchars; }
+    /* libwiiosk: the Wii system keyboard look. buf is ASCII only (callers' buffers and the console font), so a
+     * result with other characters is sent back to the keyboard. */
+    char init[96], out[256];
+    ui_ascii(init, sizeof init, buf);
     for (;;) {
-        ui_header(title);
-        ui_put("\n");
-        ui_color(3, true);
-        ui_put("  [%s", text);
-        ui_reverse(true);
-        ui_put(" ");
-        ui_reset();
-        ui_color(3, true);
-        ui_put("]  %d/%d\n\n", len, maxchars);
-        ui_reset();
-        for (int i = 0; i < N; i++) {
-            if (i % GW == 0) ui_put("  ");
-            ui_reverse(i == cur);
-            if (i < 95) ui_put(" %c ", 0x20 + i);
-            else ui_put(i == 95 ? "DEL" : " OK");
-            ui_reset();
-            ui_put(" ");
-            if (i % GW == GW - 1) ui_put("\n\n");
-        }
-        ui_put("\n\n  A: type   B: delete   2: space   +: done   -: cancel\n");
-        u32 k = ui_wait();
-        if (k & UI_LEFT) cur = cur > 0 ? cur - 1 : N - 1;
-        if (k & UI_RIGHT) cur = cur + 1 < N ? cur + 1 : 0;
-        if (k & UI_UP) cur = cur - GW >= 0 ? cur - GW : cur;
-        if (k & UI_DOWN) cur = cur + GW < N ? cur + GW : cur;
-        if (k & UI_TWO) { if (len < maxchars) text[len++] = ' ', text[len] = 0; }
-        if (k & UI_B) { if (len) text[--len] = 0; }
-        if (k & UI_A) {
-            if (cur < 95) { if (len < maxchars) text[len++] = 0x20 + cur, text[len] = 0; }
-            else if (cur == 95) { if (len) text[--len] = 0; }
-            else { strcpy(buf, text); return true; }
-        }
-        if (k & UI_PLUS) { strcpy(buf, text); return true; }
-        if (k & (UI_MINUS | UI_HOME)) return false;
+        osk_config cfg;
+        OSK_DefaultConfig(&cfg);
+        cfg.title = title;
+        cfg.initial = init;
+        cfg.max_chars = maxchars;
+        cfg.screen_width = rmode->fbWidth;
+        cfg.screen_height = rmode->efbHeight;
+        cfg.flags |= OSK_FLAG_NO_DICTIONARY;
+        bool done = OSK_Prompt(&cfg, rmode, xfb, out, sizeof out) == OSK_STATUS_DONE;
+        prev_held = read_buttons();
+        if (!done) return false;
+        bool ascii = true;
+        for (const char *p = out; *p; p++) if ((uint8_t)*p >= 0x80) ascii = false;
+        if (ascii) { strcpy(buf, out); return true; }
+        ui_message("Name", "Only plain English letters, digits and punctuation can be typed here.");
+        ui_ascii(init, sizeof init, out);
     }
 }
