@@ -1573,7 +1573,9 @@ bool ac_set_pattern_pixels(ac_save_t *s, int p, int slot, const uint8_t px[32][3
 
 static size_t letter_off(const ac_save_t *s, int p, int slot) { return 0x56E0 + ac_player_offset(s, p) + (size_t)(slot < 0 || slot > 9 ? 0 : slot) * 0x390; }
 
-int ac_get_letter_item(const ac_save_t *s, int p, int slot) { return ac_u16(s, letter_off(s, p, slot) + 0x008); }
+/* dMail_c::mPresent: 0x38E into a letter that starts at 0x56EA (letter_off() is 10 bytes earlier, which the other
+ * offsets here allow for); +8 from letter_off() is the previous letter's present. */
+int ac_get_letter_item(const ac_save_t *s, int p, int slot) { return ac_u16(s, letter_off(s, p, slot) + 0x398); }
 
 void ac_get_letter_header(const ac_save_t *s, int p, int slot, char *out, size_t n)
 {
