@@ -1,5 +1,12 @@
 name: build
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   wii:
     runs-on: ubuntu-latest
@@ -8,7 +15,13 @@ jobs:
       - uses: actions/checkout@v4
       # the libogc2 image ships zlib (ppc-zlib-ng-compat); the host tests need a native compiler
       - name: Install host compiler
-        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc libc6-dev
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc libc6-dev zip
+      - name: Check the tag matches the app's version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(sed -n 's/^#define VERSION "\(.*\)"/\1/p' source/main.c)
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} != VERSION $v"; exit 1; }
+          grep -q "<version>$v</version>" hbc/meta.xml || { echo "hbc/meta.xml version != $v"; exit 1; }
       - name: Build
         run: |
           export DEVKITPRO=/opt/devkitpro DEVKITPPC=/opt/devkitpro/devkitPPC
@@ -20,7 +33,31 @@ jobs:
           mkdir -p dist/apps/actoolkit-wii
           cp actoolkit-wii.dol dist/apps/actoolkit-wii/boot.dol
           cp hbc/meta.xml hbc/icon.png dist/apps/actoolkit-wii/
+          cp README.md LICENSE dist/apps/actoolkit-wii/
+          (cd dist && zip -qr ../actoolkit-wii.zip apps)
       - uses: actions/upload-artifact@v4
         with:
           name: actoolkit-wii
-          path: dist
+          path: actoolkit-wii.zip
+          if-no-files-found: error
+  # Tags like v2.0.0 get their own release, which the app's update check installs from.
+  release:
+    needs: wii
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: actoolkit-wii
+          path: out
+      - name: Publish tagged release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ACToolkit for Wii ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          body: |
+            Extract actoolkit-wii.zip to the root of your SD card (or USB drive) and open ACToolkit Wii from the Homebrew Channel. The app backs your save up before it writes anything, but keep your own backup too.
+          files: out/actoolkit-wii.zip

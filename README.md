@@ -88,6 +88,12 @@ villager ids skip 12 unused numbers (280, 297, ...), so pack.bin entries are fou
 SD card or USB drive (or in its root) replaces the built-in one at start-up; `tools/gen_pack.py` rebuilds `data/pack.bin.z`. Both are
 built in zlib-compressed and unpacked the first time they're needed.
 
+## Installing
+
+Download `actoolkit-wii.zip` from the [latest release](https://github.com/quatric/actoolkit-wii/releases/latest), extract it to the
+root of your SD card or USB drive and start ACToolkit Wii from the Homebrew Channel. Later releases can be installed from
+the app itself at start-up.
+
 ## Building
 
 ```sh

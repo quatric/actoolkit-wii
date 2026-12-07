@@ -2,6 +2,7 @@
 <app version="1">
   <name>ACToolkit Wii</name>
   <coder>quatric</coder>
+  <version>2.0.0</version>
   <short_description>Animal Crossing save editor</short_description>
   <long_description>Edits Animal Crossing: City Folk and GameCube Animal Crossing saves: players, villagers, town, patterns, islands, DLC.</long_description>
 </app>
