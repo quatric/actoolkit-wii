@@ -70,6 +70,12 @@ int main(void)
         ac_set_perfect_days(s, -1); assert(ac_get_perfect_days(s) == -1 && ac_u8(s, 0x683C6) == 0xFF);
         ac_set_public_works_days(s, 255); assert(ac_get_public_works_days(s) == 255);
         ac_set_house_variant(s, 9); assert(ac_get_house_variant(s) == 4);
+        ac_set_town_flag(s, 9, true); ac_set_town_flag(s, 63, true);
+        assert(ac_get_town_flag(s, 9) && ac_u8(s, 0x735C3 + 1) == 2 && ac_u8(s, 0x735C3 + 7) == 0x80);   /* bit n % 8, low first */
+        ac_set_town_flag(s, 9, false); assert(!ac_get_town_flag(s, 9) && !ac_get_town_flag(s, 64));
+        ac_set_player_flag(s, 1, 0, 41, true); ac_set_player_flag(s, 1, 3, 127, true); ac_set_player_flag(s, 1, 1, 128, true);
+        assert(ac_get_player_flag(s, 1, 0, 41) && ac_u8(s, 0x86C0 + 0x866B + 5) == 2);
+        assert(ac_get_player_flag(s, 1, 3, 127) && ac_u8(s, 0x86C0 + 0x869F + 15) == 0x80 && !ac_get_player_flag(s, 1, 1, 128));
     }
     {   /* a villager model block gets a valid trailer CRC, whatever it came with (the Deluxe blocks' are wrong) */
         static uint8_t model[0x1824];

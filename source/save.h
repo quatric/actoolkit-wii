@@ -184,6 +184,14 @@ int ac_get_train_station(const ac_save_t *s);  /* GC: 0-14; -1 elsewhere */
 void ac_set_train_station(ac_save_t *s, int v);
 int ac_get_grass_style(const ac_save_t *s);
 void ac_set_grass_style(ac_save_t *s, int v);
+/* City Folk flags (bit n is byte n / 8, bit n % 8, as the game's isFlag() reads them): the 64 town flags, and
+ * each player's four banks of 160, 128, 128 and 128 */
+#define AC_TOWN_FLAGS 64
+int ac_player_flag_count(int bank);
+bool ac_get_town_flag(const ac_save_t *s, int n);
+void ac_set_town_flag(ac_save_t *s, int n, bool on);
+bool ac_get_player_flag(const ac_save_t *s, int p, int bank, int n);
+void ac_set_player_flag(ac_save_t *s, int p, int bank, int n, bool on);
 int ac_get_perfect_days(const ac_save_t *s);        /* City Folk: -1 = not perfect */
 void ac_set_perfect_days(ac_save_t *s, int v);
 int ac_get_public_works_days(const ac_save_t *s);   /* City Folk: days left in the vote, 255 = none */

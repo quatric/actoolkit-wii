@@ -625,6 +625,49 @@ static void ed_letters(pctx_t *c)
     }
 }
 
+/* ---- flags: the town's 64 and a player's four banks, named where the decomp names them ---- */
+typedef struct { ac_save_t *s; int p, bank; } flagctx_t;   /* p < 0: the town */
+static const char *flag_label(const flagctx_t *f, int bit)
+{
+    for (const ac_flag_name_t *n = f->p < 0 ? AC_TOWN_FLAG_NAMES : AC_PLAYER_FLAG_NAMES[f->bank]; n->bit >= 0; n++)
+        if (n->bit == bit) return n->name;
+    return NULL;
+}
+static bool flag_on(const flagctx_t *f, int bit)
+{
+    return f->p < 0 ? ac_get_town_flag(f->s, bit) : ac_get_player_flag(f->s, f->p, f->bank, bit);
+}
+static void flag_row(int i, char *out, size_t n, void *ctx)
+{
+    const flagctx_t *f = ctx;
+    const char *nm = flag_label(f, i);
+    snprintf(out, n, "%3d  [%c]  %s", i, flag_on(f, i) ? 'x' : ' ', nm ? nm : "(not named)");
+}
+static void ed_flag_list(ac_save_t *s, int p, int bank, const char *title)
+{
+    flagctx_t f = { s, p, bank };
+    int cur = 0, count = p < 0 ? AC_TOWN_FLAGS : ac_player_flag_count(bank);
+    for (;;) {
+        int r = ui_list(title, count, flag_row, &f, cur, "A: Toggle  B: Back", 0, NULL);
+        if (r < 0) return;
+        cur = r;
+        if (p < 0) ac_set_town_flag(s, r, !flag_on(&f, r)); else ac_set_player_flag(s, p, bank, r, !flag_on(&f, r));
+    }
+}
+static void ed_pflags(pctx_t *c)
+{
+    static const char *const banks[] = { "Bank 0: 160 flags", "Bank 1: 128 flags (daily)", "Bank 2: 128 flags", "Bank 3: 128 flags" };
+    int cur = 0;
+    for (;;) {
+        cur = ui_menu("Player flags", banks, 4, cur);
+        if (cur < 0) return;
+        char t[48];
+        snprintf(t, sizeof t, "Player %d flags, bank %d", c->p + 1, cur);
+        ed_flag_list(c->s, c->p, cur, t);
+    }
+}
+static void ed_tflags(pctx_t *c) { ed_flag_list(c->s, -1, 0, "Town flags"); }
+
 static void ed_encyc(pctx_t *c)
 {
     if (ui_confirm("Encyclopedia", "Mark every fish and insect as caught for this player?")) ac_fill_encyclopedia(c->s, c->p);
@@ -642,6 +685,7 @@ static const field_t PLAYER_FIELDS[] = {
     { "Pockets", NULL, ed_pockets, NULL }, { "Drawers", NULL, ed_drawers, only_accf },
     { "Catalog / music", NULL, ed_catalog, NULL }, { "Patterns", NULL, ed_patterns, NULL },
     { "Mail", NULL, ed_letters, only_accf }, { "Encyclopedia", NULL, ed_encyc, only_accf },
+    { "Flags (4 banks)", NULL, ed_pflags, only_accf },
 };
 static void player_row(int i, char *out, size_t n, void *ctx)
 {
@@ -1045,7 +1089,7 @@ static const field_t TOWN_FIELDS[] = {
     { "Grass style", sh_grass, ed_grass, NULL }, { "Gate style", sh_gate, ed_gate, only_accf },
     { "Donations", sh_don, ed_don, only_accf }, { "Perfect town days", sh_perfect, ed_perfect, only_accf },
     { "Public works vote days", sh_pwdays, ed_pwdays, only_accf }, { "Villager house look", sh_hvar, ed_hvar, only_accf }, { "Clear sold-out flags", NULL, ed_soldout, only_accf },
-    { "Town map", NULL, ed_townmap, NULL }, { "Town tasks", NULL, ed_towntasks, only_accf },
+    { "Town flags (64)", NULL, ed_tflags, only_accf }, { "Town map", NULL, ed_townmap, NULL }, { "Town tasks", NULL, ed_towntasks, only_accf },
     { "Town layout file", NULL, ed_townlayout, only_accf }, { "Acres", NULL, ed_acres, NULL },
     { "Buildings", NULL, ed_buildings, only_accf }, { "Signs", NULL, ed_signs, only_accf },
 };

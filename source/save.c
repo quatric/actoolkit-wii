@@ -791,6 +791,30 @@ void ac_set_grass_style(ac_save_t *s, int v)
 }
 /* dSaveTownInfo_c::mPerfectDays (-1: the town isn't perfect), dSaveTown_c::mPublicWorksDays (255: no vote) and
  * dSaveBuilding_c::mHouseVariant (0-4, how the villagers' houses look) */
+static size_t player_flag_base(int bank) { static const size_t b[4] = { 0x866B, 0x867F, 0x868F, 0x869F }; return b[bank & 3]; }
+int ac_player_flag_count(int bank) { return bank == 0 ? 160 : 128; }
+bool ac_get_town_flag(const ac_save_t *s, int n)
+{
+    return !ac_is_gc(s) && n >= 0 && n < AC_TOWN_FLAGS && (ac_u8(s, 0x735C3 + n / 8) >> (n % 8) & 1);
+}
+void ac_set_town_flag(ac_save_t *s, int n, bool on)
+{
+    if (ac_is_gc(s) || n < 0 || n >= AC_TOWN_FLAGS) return;
+    uint8_t b = ac_u8(s, 0x735C3 + n / 8);
+    ac_w8(s, 0x735C3 + n / 8, on ? b | 1 << (n % 8) : b & ~(1 << (n % 8)));
+}
+bool ac_get_player_flag(const ac_save_t *s, int p, int bank, int n)
+{
+    return !ac_is_gc(s) && bank >= 0 && bank < 4 && n >= 0 && n < ac_player_flag_count(bank) &&
+           (ac_u8(s, ac_player_offset(s, p) + player_flag_base(bank) + n / 8) >> (n % 8) & 1);
+}
+void ac_set_player_flag(ac_save_t *s, int p, int bank, int n, bool on)
+{
+    if (ac_is_gc(s) || bank < 0 || bank >= 4 || n < 0 || n >= ac_player_flag_count(bank)) return;
+    size_t o = ac_player_offset(s, p) + player_flag_base(bank) + n / 8;
+    uint8_t b = ac_u8(s, o);
+    ac_w8(s, o, on ? b | 1 << (n % 8) : b & ~(1 << (n % 8)));
+}
 int ac_get_perfect_days(const ac_save_t *s) { return ac_is_gc(s) ? 0 : (int8_t)ac_u8(s, 0x683C6); }
 void ac_set_perfect_days(ac_save_t *s, int v) { if (!ac_is_gc(s)) ac_w8(s, 0x683C6, (uint8_t)(int8_t)v); }
 int ac_get_public_works_days(const ac_save_t *s) { return ac_is_gc(s) ? 0 : ac_u8(s, 0x735CB); }

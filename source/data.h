@@ -11,6 +11,9 @@ typedef struct {
 } accf_npc_t;
 typedef struct { uint16_t id; const char *name; } gc_npc_t;
 
+typedef struct { int bit; const char *name; } ac_flag_name_t;   /* bit -1 ends a list */
+extern const ac_flag_name_t AC_TOWN_FLAG_NAMES[];
+extern const ac_flag_name_t AC_PLAYER_FLAG_NAMES[4][1 + 160];
 extern const char *const accf_category_names[];
 extern const int accf_category_count;
 extern const item_name_t accf_items[];
