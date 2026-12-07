@@ -196,9 +196,23 @@ static void sh_bank(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%u", (unsign
 static void ed_bank(pctx_t *c) { uint32_t v = ac_get_bank(c->s, c->p); if (ask_u32("Bank", "Bells in the bank", &v, 999999999)) ac_set_bank(c->s, c->p, v); }
 static void sh_debt(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%u", (unsigned)ac_get_debt(c->s, c->p)); }
 static void ed_debt(pctx_t *c) { uint32_t v = ac_get_debt(c->s, c->p); if (ask_u32("Debt", "Tom Nook's mortgage", &v, 999999999)) ac_set_debt(c->s, c->p, v); }
-static void sh_pts(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%u", (unsigned)ac_get_points(c->s, c->p)); }
-static void ed_pts(pctx_t *c) { uint32_t v = ac_get_points(c->s, c->p); if (ask_u32("HRA points", "Happy Room Academy points", &v, 65535)) ac_set_points(c->s, c->p, v); }
-static bool has_debt(const ac_save_t *s) { return ac_is_gc(s) && s->prof.p_debt; }
+static void sh_pts(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%u", (unsigned)ac_get_nook_points(c->s, c->p, 0)); }
+static void ed_pts(pctx_t *c) { uint32_t v = ac_get_nook_points(c->s, c->p, 0); if (ask_u32("Nook points", "Bell Points at Nook's point machine", &v, 65535)) ac_set_nook_points(c->s, c->p, 0, v); }
+static void sh_ptsl(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%u", (unsigned)ac_get_nook_points(c->s, c->p, 1)); }
+static void ed_ptsl(pctx_t *c) { uint32_t v = ac_get_nook_points(c->s, c->p, 1); if (ask_u32("Lifetime Nook points", "Points earned in total (sets Nook's rank)", &v, 65535)) ac_set_nook_points(c->s, c->p, 1, v); }
+static void sh_ptsm(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%u", (unsigned)ac_get_nook_points(c->s, c->p, 2)); }
+static void ed_ptsm(pctx_t *c) { uint32_t v = ac_get_nook_points(c->s, c->p, 2); if (ask_u32("Best Nook points", "Highest balance reached", &v, 65535)) ac_set_nook_points(c->s, c->p, 2, v); }
+static void sh_hra(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%u", (unsigned)ac_get_hra_score(c->s, c->p)); }
+static void ed_hra(pctx_t *c) { uint32_t v = ac_get_hra_score(c->s, c->p); if (ask_u32("HRA score", "Points of the last Happy Room Academy rating", &v, 999999)) ac_set_hra_score(c->s, c->p, v); }
+static void sh_pbday(pctx_t *c, char *o, size_t n) { int m = 0, d = 0; ac_get_player_birthday(c->s, c->p, &m, &d); snprintf(o, n, "%d/%d", m, d); }
+static void ed_pbday(pctx_t *c)
+{
+    int m = 0, d = 0;
+    ac_get_player_birthday(c->s, c->p, &m, &d);
+    int64_t mo = m ? m : 1, dy = d ? d : 1;
+    if (ui_number("Birthday", "Month", &mo, 1, 12) && ui_number("Birthday", "Day", &dy, 1, 31)) ac_set_player_birthday(c->s, c->p, mo, dy);
+}
+static bool has_debt(const ac_save_t *s) { return s->prof.p_debt != 0; }
 static bool has_points(const ac_save_t *s) { return s->prof.has_points; }
 
 static void sh_face(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_face(c->s, c->p)); }
@@ -218,9 +232,9 @@ static void ed_hcol(pctx_t *c)
     if (ui_choice("Hair color", HAIR_COLORS, 8, &v)) ac_set_hair_color(c->s, c->p, v);
 }
 static void sh_tan(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_tan(c->s, c->p)); }
-static void ed_tan(pctx_t *c) { int64_t v = ac_get_tan(c->s, c->p); if (ui_number("Skin tone", ac_is_gc(c->s) ? "Tan level" : "Skin tone (0-7)", &v, 0, ac_is_gc(c->s) ? 255 : 7)) ac_set_tan(c->s, c->p, v); }
-static void sh_hat(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_hat(c->s, c->p)); }
-static void ed_hat(pctx_t *c) { int64_t v = ac_get_hat(c->s, c->p); if (ui_number("Hat", "Hat (0-7)", &v, 0, 7)) ac_set_hat(c->s, c->p, v); }
+static void ed_tan(pctx_t *c) { int64_t v = ac_get_tan(c->s, c->p); if (ui_number("Skin tone", ac_is_gc(c->s) ? "Tan level" : "Tan (0-15; the game shows level value / 2, 0-7)", &v, 0, ac_is_gc(c->s) ? 255 : 15)) ac_set_tan(c->s, c->p, v); }
+static void sh_shoe(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_shoe_color(c->s, c->p)); }
+static void ed_shoe(pctx_t *c) { int64_t v = ac_get_shoe_color(c->s, c->p); if (ui_number("Shoe color", "Shoe color (as Kicks shines it)", &v, 0, 255)) ac_set_shoe_color(c->s, c->p, v); }
 
 /* the names and order of ACToolkit (Linux)'s emotions editor: stored value + 1, 0 = none */
 static const char *const EMOTES[] = { "(none)", "Happiness", "Laughter", "Glee", "Sadness", "Surprise", "Outrage",
@@ -619,10 +633,12 @@ static void ed_encyc(pctx_t *c)
 static const field_t PLAYER_FIELDS[] = {
     { "Name", sh_name, ed_name, NULL }, { "Town name", sh_town, ed_townname, NULL },
     { "Wallet", sh_wallet, ed_wallet, NULL }, { "Bank", sh_bank, ed_bank, NULL },
-    { "Debt (mortgage)", sh_debt, ed_debt, has_debt }, { "HRA points", sh_pts, ed_pts, has_points },
+    { "Debt (mortgage)", sh_debt, ed_debt, has_debt }, { "Nook points", sh_pts, ed_pts, has_points },
+    { "Nook points (lifetime)", sh_ptsl, ed_ptsl, has_points }, { "Nook points (best)", sh_ptsm, ed_ptsm, has_points },
+    { "HRA score (last rating)", sh_hra, ed_hra, only_accf }, { "Birthday", sh_pbday, ed_pbday, only_accf },
     { "Face", sh_face, ed_face, NULL }, { "Hair style", sh_hair, ed_hair, only_accf },
     { "Hair color", sh_hcol, ed_hcol, only_accf }, { "Skin tone", sh_tan, ed_tan, NULL },
-    { "Hat", sh_hat, ed_hat, only_accf }, { "Emotions", sh_emo, ed_emo, has_emotions },
+    { "Shoe color", sh_shoe, ed_shoe, only_accf }, { "Emotions", sh_emo, ed_emo, has_emotions },
     { "Pockets", NULL, ed_pockets, NULL }, { "Drawers", NULL, ed_drawers, only_accf },
     { "Catalog / music", NULL, ed_catalog, NULL }, { "Patterns", NULL, ed_patterns, NULL },
     { "Mail", NULL, ed_letters, only_accf }, { "Encyclopedia", NULL, ed_encyc, only_accf },
@@ -1011,6 +1027,12 @@ static void ed_station(pctx_t *c)
 static void sh_shoplevel(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_nook_style(c->s)); }
 static void ed_shoplevel(pctx_t *c) { int64_t v = ac_get_nook_style(c->s); if (ui_number("Shop level", "Nook's shop level (0-3)", &v, 0, 3)) ac_set_nook_style(c->s, v); }
 static bool only_gc(const ac_save_t *s) { return ac_is_gc(s); }
+static void sh_perfect(pctx_t *c, char *o, size_t n) { int v = ac_get_perfect_days(c->s); if (v < 0) snprintf(o, n, "not perfect"); else snprintf(o, n, "%d", v); }
+static void ed_perfect(pctx_t *c) { int64_t v = ac_get_perfect_days(c->s); if (ui_number("Perfect town", "Days the town has been perfect (-1: not perfect)", &v, -1, 127)) ac_set_perfect_days(c->s, (int)v); }
+static void sh_pwdays(pctx_t *c, char *o, size_t n) { int v = ac_get_public_works_days(c->s); if (v == 255) snprintf(o, n, "no vote"); else snprintf(o, n, "%d", v); }
+static void ed_pwdays(pctx_t *c) { int64_t v = ac_get_public_works_days(c->s); if (ui_number("Public works vote", "Days left in the vote (255: none)", &v, 0, 255)) ac_set_public_works_days(c->s, (int)v); }
+static void sh_hvar(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_house_variant(c->s)); }
+static void ed_hvar(pctx_t *c) { int64_t v = ac_get_house_variant(c->s); if (ui_number("Villager houses", "Look of the villagers' houses (0-4)", &v, 0, 4)) ac_set_house_variant(c->s, (int)v); }
 
 static void ed_islands(pctx_t *c);
 
@@ -1021,7 +1043,8 @@ static const field_t TOWN_FIELDS[] = {
     { "Native fruit", sh_fruit, ed_fruit, NULL }, { "Weather", sh_weather, ed_weather, only_gc },
     { "Train station", sh_station, ed_station, only_gc },
     { "Grass style", sh_grass, ed_grass, NULL }, { "Gate style", sh_gate, ed_gate, only_accf },
-    { "Donations", sh_don, ed_don, only_accf }, { "Clear sold-out flags", NULL, ed_soldout, only_accf },
+    { "Donations", sh_don, ed_don, only_accf }, { "Perfect town days", sh_perfect, ed_perfect, only_accf },
+    { "Public works vote days", sh_pwdays, ed_pwdays, only_accf }, { "Villager house look", sh_hvar, ed_hvar, only_accf }, { "Clear sold-out flags", NULL, ed_soldout, only_accf },
     { "Town map", NULL, ed_townmap, NULL }, { "Town tasks", NULL, ed_towntasks, only_accf },
     { "Town layout file", NULL, ed_townlayout, only_accf }, { "Acres", NULL, ed_acres, NULL },
     { "Buildings", NULL, ed_buildings, only_accf }, { "Signs", NULL, ed_signs, only_accf },
@@ -1637,6 +1660,14 @@ static void build_regions(const ac_save_t *s, regions_t *R)
         reg(R, o + p->p_name, p->p_name_max * cs, "Player %d name", i + 1);
         reg(R, o + p->p_wallet, 4, "Player %d wallet", i + 1);
         reg(R, o + p->p_bank, 4, "Player %d bank", i + 1);
+        if (p->p_debt) reg(R, o + p->p_debt, 4, "Player %d debt", i + 1);
+        if (ac_is_accf(s)) {
+            reg(R, o + 0x114C, 4, "Player %d HRA score", i + 1);
+            reg(R, o + 0x7FC0, 6, "Player %d Nook points (now, lifetime, best)", i + 1);
+            reg(R, o + 0x8406, 2, "Player %d birthday", i + 1);
+            reg(R, o + 0x8416, 1, "Player %d shoe color", i + 1);
+            reg(R, o + 0x8418, 1, "Player %d tan", i + 1);
+        }
         reg(R, o + p->p_pockets, p->p_pockets_count * 2, "Player %d pockets", i + 1);
         if (ac_is_accf(s)) reg(R, o + 0x1140, 4, "Player %d checksum", i + 1);
     }

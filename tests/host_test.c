@@ -51,6 +51,26 @@ int main(void)
     char buf[128];
     /* ACCF */
     ac_save_t *s = mk(0x40F340, NULL, 0);
+    {   /* City Folk player fields that follow dPrivateData_c (the player block is that struct + 0x20) */
+        ac_set_debt(s, 1, 123456); ac_set_bank(s, 1, 999999999); ac_set_wallet(s, 1, 99999);
+        assert(ac_get_debt(s, 1) == 123456 && ac_get_bank(s, 1) == 999999999 && ac_get_wallet(s, 1) == 99999);
+        assert(ac_u32(s, 0x86C0 + 0x20 + 0x1134 + 4) == 123456);     /* mDebt, between mBells and mSavings */
+        assert(ac_u32(s, 0x86C0 + 0x20 + 0x1134 + 8) == 999999999);
+        ac_set_nook_points(s, 1, 0, 100); ac_set_nook_points(s, 1, 1, 70000); ac_set_nook_points(s, 1, 2, 300);
+        assert(ac_get_points(s, 1) == 100 && ac_get_nook_points(s, 1, 1) == 65535 && ac_get_nook_points(s, 1, 2) == 300);
+        ac_set_hra_score(s, 1, 4242);
+        assert(ac_get_hra_score(s, 1) == 4242 && ac_u32(s, 0x86C0 + 0x20 + 0x1124 + 8) == 4242);
+        int m, d;
+        ac_set_player_birthday(s, 1, 7, 21);
+        assert(ac_get_player_birthday(s, 1, &m, &d) && m == 7 && d == 21);
+        ac_set_tan(s, 1, 40);                                         /* mTan is 0-15 */
+        assert(ac_get_tan(s, 1) == 15 && ac_u8(s, 0x86C0 + 0x8418) == 15);
+        ac_set_shoe_color(s, 1, 5);
+        assert(ac_get_shoe_color(s, 1) == 5 && ac_u8(s, 0x86C0 + 0x8416) == 5 && ac_get_tan(s, 1) == 15);
+        ac_set_perfect_days(s, -1); assert(ac_get_perfect_days(s) == -1 && ac_u8(s, 0x683C6) == 0xFF);
+        ac_set_public_works_days(s, 255); assert(ac_get_public_works_days(s) == 255);
+        ac_set_house_variant(s, 9); assert(ac_get_house_variant(s) == 4);
+    }
     {   /* a villager model block gets a valid trailer CRC, whatever it came with (the Deluxe blocks' are wrong) */
         static uint8_t model[0x1824];
         memcpy(model + 5, "bres", 4);

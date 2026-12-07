@@ -20,10 +20,10 @@ the app checks for a newer release: **A** installs it, **B** skips.
 
 | Area | What you can change |
 | --- | --- |
-| **Players** | name, town name (every copy in the save), wallet, bank, debt / HRA points, face, hair, skin, hat, emotions, pockets, drawers, catalog (and K.K. songs on GC), encyclopedia; a mail viewer |
+| **Players** | name, town name (every copy in the save), wallet, bank, debt, Nook points (on hand, lifetime, best), last HRA score, birthday, face, hair, skin tone, shoe color, emotions, pockets, drawers, catalog (and K.K. songs on GC), encyclopedia; a mail viewer |
 | **Patterns** | every slot PattView 3 knows on City Folk (each player's 8, the villagers', the town's and each player's 64 in house storage) and the players' own on GC: a viewer, a 32x32 pixel editor, the 16 palettes, title / creator / town, `.pat` import and export, import from a `.bmp`, copy to another slot |
 | **Official designs** | the 10 designs Wendell sent over WiiConnect24, in every language they came out in, into any City Folk pattern slot |
-| **Town** | a painted map with item, grass-wear and buried layers; acres, 35 buildings, 100 signs, Nook's level, grass and gate style, donations, native fruit, and on GC the weather and train station. ACToolkit 1.3's town tasks (clear items, trees, flowers, rocks, patterns or weeds; revive flowers; replenish fruit) and its town / acre layout files |
+| **Town** | a painted map with item, grass-wear and buried layers; acres, 35 buildings, 100 signs, Nook's level, grass and gate style, donations, perfect-town days, public works vote days, villager house look, native fruit, and on GC the weather and train station. ACToolkit 1.3's town tasks (clear items, trees, flowers, rocks, patterns or weeds; revive flowers; replenish fruit) and its town / acre layout files |
 | **Islands** (GC) | name, the island's items with their buried layer, its acres, the cabana and the islander; on e+ (one island a player) whether it's bought and its flag |
 | **Villagers** | 10 slots on City Folk, 15 plus the islanders on GC; any of 454 City Folk and 344 GC villagers, catchphrase, personality, outfit, room. On City Folk also the name, birthday, current wallpaper and flooring, the three gifted furniture slots and the move-in state |
 | **Houses, shops, storage** | every room of every house; Nook's stock, lost & found, recycle bin |

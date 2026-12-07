@@ -65,9 +65,6 @@ int ac_dlc_orphans(const ac_save_t *s, char *out, size_t n)
         int k = ac_get_pockets(s, p, buf);
         snprintf(w, sizeof w, "player %d's pockets", p + 1);
         CHECK(w, k);
-        buf[0] = ac_get_hat(s, p);
-        snprintf(w, sizeof w, "player %d's hat", p + 1);
-        CHECK(w, 1);
         k = ac_get_drawers(s, p, buf);
         snprintf(w, sizeof w, "player %d's dresser", p + 1);
         CHECK(w, k);

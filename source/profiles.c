@@ -68,7 +68,7 @@ static const ac_profile_t ACCF_PROFILE = {
     .save_payload_size = 0x40F340, .string_encoding = ENC_UTF16_BE, .crc32 = true, .is_duplicated = false,
     .empty_item = 0xFFF1,
     .player_start = 0, .player_stride = 0x86C0, .player_count = 4,
-    .p_name = 0x7EFA, .p_name_max = 8, .p_town_name = 0x7EE4, .p_wallet = 0x1154, .p_bank = 0x115C, .p_debt = 0,
+    .p_name = 0x7EFA, .p_name_max = 8, .p_town_name = 0x7EE4, .p_wallet = 0x1154, .p_bank = 0x115C, .p_debt = 0x1158,
     .p_pockets = 0x7F42, .p_pockets_count = 15, .p_face = 0x840A, .p_hair = 0x840B, .p_hair_color = 0x840C,
     .p_tan = 0x8416, .p_hat = 0x8418, .p_emotions = 0x8634, .p_emotion_count = 4, .p_catalog = 0x841A,
     .donation_offset = 0x5EC7C,

@@ -120,8 +120,14 @@ uint32_t ac_get_bank(const ac_save_t *s, int p);
 void ac_set_bank(ac_save_t *s, int p, uint32_t v);
 uint32_t ac_get_debt(const ac_save_t *s, int p);
 void ac_set_debt(ac_save_t *s, int p, uint32_t v);
-uint32_t ac_get_points(const ac_save_t *s, int p);
+uint32_t ac_get_points(const ac_save_t *s, int p);                 /* Nook (Bell) points on hand */
 void ac_set_points(ac_save_t *s, int p, uint32_t v);
+uint32_t ac_get_nook_points(const ac_save_t *s, int p, int kind);   /* 0 on hand, 1 lifetime, 2 best balance */
+void ac_set_nook_points(ac_save_t *s, int p, int kind, uint32_t v);
+uint32_t ac_get_hra_score(const ac_save_t *s, int p);               /* City Folk: the last Happy Room Academy rating */
+void ac_set_hra_score(ac_save_t *s, int p, uint32_t v);
+bool ac_get_player_birthday(const ac_save_t *s, int p, int *month, int *day);   /* City Folk */
+void ac_set_player_birthday(ac_save_t *s, int p, int month, int day);
 void ac_get_player_name(const ac_save_t *s, int p, char *out, size_t n);
 void ac_get_town_name(const ac_save_t *s, int p, char *out, size_t n);
 void ac_set_town_name(ac_save_t *s, const char *name, int p);
@@ -161,8 +167,8 @@ int ac_get_hair_color(const ac_save_t *s, int p);
 void ac_set_hair_color(ac_save_t *s, int p, int v);
 int ac_get_tan(const ac_save_t *s, int p);
 void ac_set_tan(ac_save_t *s, int p, int v);
-int ac_get_hat(const ac_save_t *s, int p);
-void ac_set_hat(ac_save_t *s, int p, int v);
+int ac_get_shoe_color(const ac_save_t *s, int p);
+void ac_set_shoe_color(ac_save_t *s, int p, int v);
 void ac_get_emotions(const ac_save_t *s, int p, int out[4]);
 void ac_set_emotions(ac_save_t *s, int p, const int e[4]);
 
@@ -178,6 +184,12 @@ int ac_get_train_station(const ac_save_t *s);  /* GC: 0-14; -1 elsewhere */
 void ac_set_train_station(ac_save_t *s, int v);
 int ac_get_grass_style(const ac_save_t *s);
 void ac_set_grass_style(ac_save_t *s, int v);
+int ac_get_perfect_days(const ac_save_t *s);        /* City Folk: -1 = not perfect */
+void ac_set_perfect_days(ac_save_t *s, int v);
+int ac_get_public_works_days(const ac_save_t *s);   /* City Folk: days left in the vote, 255 = none */
+void ac_set_public_works_days(ac_save_t *s, int v);
+int ac_get_house_variant(const ac_save_t *s);       /* City Folk: look of the villagers' houses, 0-4 */
+void ac_set_house_variant(ac_save_t *s, int v);
 int ac_get_gate_style(const ac_save_t *s);
 void ac_set_gate_style(ac_save_t *s, int v);
 void ac_clear_sold_out_flags(ac_save_t *s);

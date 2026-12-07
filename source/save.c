@@ -454,18 +454,43 @@ uint32_t ac_get_bank(const ac_save_t *s, int p) { return ac_u32(s, ac_player_off
 void ac_set_bank(ac_save_t *s, int p, uint32_t v) { ac_w32(s, ac_player_offset(s, p) + s->prof.p_bank, umin(v, 999999999)); }
 uint32_t ac_get_debt(const ac_save_t *s, int p)
 {
-    return ac_is_gc(s) && s->prof.p_debt ? ac_u32(s, ac_player_offset(s, p) + s->prof.p_debt) : 0;
+    return s->prof.p_debt ? ac_u32(s, ac_player_offset(s, p) + s->prof.p_debt) : 0;
 }
 void ac_set_debt(ac_save_t *s, int p, uint32_t v)
 {
-    if (ac_is_gc(s) && s->prof.p_debt) ac_w32(s, ac_player_offset(s, p) + s->prof.p_debt, v);
+    if (s->prof.p_debt) ac_w32(s, ac_player_offset(s, p) + s->prof.p_debt, v);
 }
-uint32_t ac_get_points(const ac_save_t *s, int p) { return ac_is_accf(s) ? ac_u16(s, 0x7FC0 + ac_player_offset(s, p)) : 0; }
-void ac_set_points(ac_save_t *s, int p, uint32_t v)
+/* dPrivateData_c::mNookPoints, mNookPointsLifetime, mNookPointsMax (kind 0, 1, 2): the Bell Points at Nook's
+ * point machine. (Not the Happy Room Academy score, which is ac_get_hra_score.) */
+uint32_t ac_get_nook_points(const ac_save_t *s, int p, int kind)
 {
-    if (ac_is_accf(s)) ac_w16(s, 0x7FC0 + ac_player_offset(s, p), umin(v, 65535));
+    return ac_is_accf(s) && kind >= 0 && kind < 3 ? ac_u16(s, 0x7FC0 + 2 * kind + ac_player_offset(s, p)) : 0;
 }
-
+void ac_set_nook_points(ac_save_t *s, int p, int kind, uint32_t v)
+{
+    if (ac_is_accf(s) && kind >= 0 && kind < 3) ac_w16(s, 0x7FC0 + 2 * kind + ac_player_offset(s, p), umin(v, 65535));
+}
+uint32_t ac_get_points(const ac_save_t *s, int p) { return ac_get_nook_points(s, p, 0); }
+void ac_set_points(ac_save_t *s, int p, uint32_t v) { ac_set_nook_points(s, p, 0, v); }
+/* dPrivateHRAInfo_c::mLastScore, the points of the last Happy Room Academy rating */
+uint32_t ac_get_hra_score(const ac_save_t *s, int p) { return ac_is_accf(s) ? ac_u32(s, 0x114C + ac_player_offset(s, p)) : 0; }
+void ac_set_hra_score(ac_save_t *s, int p, uint32_t v) { if (ac_is_accf(s)) ac_w32(s, 0x114C + ac_player_offset(s, p), v); }
+/* dPrivateData_c::mBirthday */
+bool ac_get_player_birthday(const ac_save_t *s, int p, int *month, int *day)
+{
+    if (!ac_is_accf(s)) return false;
+    size_t o = ac_player_offset(s, p);
+    *month = ac_u8(s, o + 0x8406);
+    *day = ac_u8(s, o + 0x8407);
+    return true;
+}
+void ac_set_player_birthday(ac_save_t *s, int p, int month, int day)
+{
+    if (!ac_is_accf(s)) return;
+    size_t o = ac_player_offset(s, p);
+    ac_w8(s, o + 0x8406, month);
+    ac_w8(s, o + 0x8407, day);
+}
 void ac_get_player_name(const ac_save_t *s, int p, char *out, size_t n)
 {
     ac_read_string(s, ac_player_offset(s, p) + s->prof.p_name, s->prof.p_name_max, out, n);
@@ -680,18 +705,16 @@ void ac_set_hair_color(ac_save_t *s, int p, int v)
 int ac_get_tan(const ac_save_t *s, int p)
 {
     size_t po = ac_player_offset(s, p);
-    return ac_is_gc(s) ? ac_u8(s, po + s->prof.p_tan) : ac_u8(s, po + 0x8416);
+    return ac_is_gc(s) ? ac_u8(s, po + s->prof.p_tan) : ac_u8(s, po + 0x8418);
 }
 void ac_set_tan(ac_save_t *s, int p, int v)
 {
     size_t po = ac_player_offset(s, p);
-    ac_w8(s, ac_is_gc(s) ? po + s->prof.p_tan : po + 0x8416, v & 0xFF);
+    ac_w8(s, ac_is_gc(s) ? po + s->prof.p_tan : po + 0x8418, ac_is_gc(s) ? v & 0xFF : (v > 15 ? 15 : v < 0 ? 0 : v));
 }
-int ac_get_hat(const ac_save_t *s, int p) { return ac_is_gc(s) ? 0 : ac_u8(s, ac_player_offset(s, p) + 0x8418) >> 1; }
-void ac_set_hat(ac_save_t *s, int p, int v)
-{
-    if (!ac_is_gc(s)) ac_w8(s, ac_player_offset(s, p) + 0x8418, ((v > 7 ? 7 : v) << 1) & 0xFF);
-}
+/* dPrivateData_c::mShoeColor and mShoeKind (0: no shoes) */
+int ac_get_shoe_color(const ac_save_t *s, int p) { return ac_is_gc(s) ? 0 : ac_u8(s, ac_player_offset(s, p) + 0x8416); }
+void ac_set_shoe_color(ac_save_t *s, int p, int v) { if (!ac_is_gc(s)) ac_w8(s, ac_player_offset(s, p) + 0x8416, v & 0xFF); }
 
 void ac_get_emotions(const ac_save_t *s, int p, int out[4])
 {
@@ -766,6 +789,14 @@ void ac_set_grass_style(ac_save_t *s, int v)
     }
     ac_w8(s, 0x6D5B7, v);
 }
+/* dSaveTownInfo_c::mPerfectDays (-1: the town isn't perfect), dSaveTown_c::mPublicWorksDays (255: no vote) and
+ * dSaveBuilding_c::mHouseVariant (0-4, how the villagers' houses look) */
+int ac_get_perfect_days(const ac_save_t *s) { return ac_is_gc(s) ? 0 : (int8_t)ac_u8(s, 0x683C6); }
+void ac_set_perfect_days(ac_save_t *s, int v) { if (!ac_is_gc(s)) ac_w8(s, 0x683C6, (uint8_t)(int8_t)v); }
+int ac_get_public_works_days(const ac_save_t *s) { return ac_is_gc(s) ? 0 : ac_u8(s, 0x735CB); }
+void ac_set_public_works_days(ac_save_t *s, int v) { if (!ac_is_gc(s)) ac_w8(s, 0x735CB, v & 0xFF); }
+int ac_get_house_variant(const ac_save_t *s) { return ac_is_gc(s) ? 0 : ac_u8(s, 0x5EB00); }
+void ac_set_house_variant(ac_save_t *s, int v) { if (!ac_is_gc(s)) ac_w8(s, 0x5EB00, v > 4 ? 4 : v < 0 ? 0 : v); }
 int ac_get_gate_style(const ac_save_t *s) { return ac_is_gc(s) ? 0 : ac_u8(s, 0x5EAE0); }
 void ac_set_gate_style(ac_save_t *s, int v)
 {
