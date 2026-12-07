@@ -17,7 +17,9 @@ static const ac_profile_t GC_PROFILE = {
     .town_item_count = 7680, .acre_data_offset = 0x173A8, .acre_count = 70, .acre_x_count = 7, .acre_y_count = 10,
     .grass_type_offset = 0x24184, .buried_data_offset = 0x20F1C, .buried_data_size = 0x3C0,
     .nook_style_offset = 0x20466, .nook_items_offset = 0x2040E, .nook_item_count = 39, .nook_item_stride = 2,
+    /* rooms at +0x38 (ac-decomp mHm_hs_c and ACSE), the mailbox after them; not at the end of the house */
     .house_start = 0x9CE8, .house_stride = 0x26B0, .house_count = 4, .room_count = 3, .room_stride = 0x8A8,
+    .room_start = 0x38,
     .villager_start = 0x17438, .villager_stride = 0x988, .villager_count = 16,
     .v_exists = 0x00, .v_id = 0x00, .v_personality = 0x0D, .v_catchphrase = 0x89D, .v_catchphrase_max = 10,
     .v_shirt = 0x8E4, .v_carpet = -1, .v_wallpaper = -1, .v_umbrella = -1, .v_furniture = -1, .v_kk_song = -1,
@@ -44,8 +46,11 @@ static const ac_profile_t EPLUS_PROFILE = {
     .town_data_offset = 0x184C0, .town_data_size = 0x3C00, .town_grid_width = 16, .town_grid_height = 16,
     .town_item_count = 7680, .acre_data_offset = 0x1C0C0, .acre_count = 70, .acre_x_count = 7, .acre_y_count = 10,
     .grass_type_offset = 0x24484, .buried_data_offset = 0x22B1C, .buried_data_size = 0x3C0,
-    .nook_style_offset = 0x22302,
-    .house_start = 0xA340, .house_stride = 0x1A28, .house_count = 4, .room_count = 3, .room_stride = 0x8A8,
+    /* the level is the top two bits of 0x223A8 (ACSE); 0x22302 is where the shop's items start */
+    .nook_style_offset = 0x223A8,
+    /* each house is 0x3860 with its rooms at +0x30 and that player's island at +0x2220 (ACSE) */
+    .house_start = 0xA340, .house_stride = 0x3860, .house_count = 4, .room_count = 3, .room_stride = 0x8A8,
+    .room_start = 0x30,
     .villager_start = 0x1C150, .villager_stride = 0x680, .villager_count = 19,
     .v_exists = 0x00, .v_id = 0x00, .v_personality = 0x0B, .v_catchphrase = 0x595, .v_catchphrase_max = 4,
     .v_shirt = 0x5DA, .v_carpet = -1, .v_wallpaper = -1, .v_umbrella = -1, .v_furniture = -1, .v_kk_song = -1,
@@ -109,6 +114,27 @@ static bool id_in(const uint8_t *p, const char *const *ids)
     return false;
 }
 
+static unsigned be16(const uint8_t *p) { return p[0] << 8 | p[1]; }
+
+/* A raw 2 MB card image: the town file found through the card's live directory and block map (the copy with the
+ * higher update counter), as an offset to its first block. -1 when there is none or its blocks aren't contiguous. */
+static long raw_card_file(const uint8_t *d, const char *const *ids)
+{
+    enum { BLK = 0x2000, BLOCKS = 0x200000 / BLK, TOWN_BLOCKS = 0x72000 / BLK };
+    const uint8_t *dir = d + ((int16_t)be16(d + 2 * BLK + 0x1FFA) > (int16_t)be16(d + BLK + 0x1FFA) ? 2 * BLK : BLK);
+    const uint8_t *bat = d + ((int16_t)be16(d + 4 * BLK + 4) > (int16_t)be16(d + 3 * BLK + 4) ? 4 * BLK : 3 * BLK);
+    for (int i = 0; i < 127; i++) {
+        const uint8_t *e = dir + i * 0x40;
+        if (!id_in(e, ids) || be16(e + 0x38) != TOWN_BLOCKS) continue;
+        unsigned first = be16(e + 0x36);
+        if (first < 5 || first + TOWN_BLOCKS > BLOCKS) return -1;
+        for (unsigned b = first; b < first + TOWN_BLOCKS; b++)
+            if (be16(bat + 0xA + (b - 5) * 2) != (b + 1 < first + TOWN_BLOCKS ? b + 1 : 0xFFFF)) return -1;
+        return (long)first * BLK;
+    }
+    return -1;
+}
+
 bool ac_detect(const uint8_t *d, size_t n, game_type_t *gt, container_t *ct, int *start)
 {
     static const char *const GC_IDS[] = { "GAFE", "GAFP", "GAFU", NULL };
@@ -120,7 +146,12 @@ bool ac_detect(const uint8_t *d, size_t n, game_type_t *gt, container_t *ct, int
     switch (n) {
     case 0x72040: idoff = 0; c = CT_GCI; gc_start = 0x26040; ep_start = 0x10040; break;
     case 0x72150: idoff = 0x110; c = CT_GCS; gc_start = 0x26150; ep_start = 0x10150; break;
-    case 0x200000: idoff = 0x2000; c = CT_GC_RAW; gc_start = 0x30000; ep_start = 0x1A000; break;
+    case 0x200000: {
+        long f;
+        if ((f = raw_card_file(d, GC_IDS)) >= 0) { *gt = GT_GC_VANILLA; *ct = CT_GC_RAW; *start = f + 0x26000; return true; }
+        if ((f = raw_card_file(d, EP_IDS)) >= 0) { *gt = GT_GC_EPLUS; *ct = CT_GC_RAW; *start = f + 0x10000; return true; }
+        return false;
+    }
     default: return false;
     }
     if (id_in(d + idoff, GC_IDS)) { *gt = GT_GC_VANILLA; *ct = c; *start = gc_start; return true; }

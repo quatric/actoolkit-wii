@@ -31,6 +31,7 @@ typedef struct {
     int nook_style_offset, nook_items_offset, nook_item_count, nook_item_stride;
     int gate_style_offset, building_base, building_count, sign_base, sign_count;
     int house_start, house_stride, house_count, room_count, room_stride;
+    int room_start;             /* GC: the first room within a house, after its header */
     int villager_start, villager_stride, villager_count;
     int v_exists, v_id, v_personality, v_catchphrase, v_catchphrase_max, v_shirt;
     int v_carpet, v_wallpaper, v_umbrella, v_furniture, v_kk_song, v_id2;

@@ -32,13 +32,11 @@ static void copy_houses(const ac_save_t *src, ac_save_t *dst, size_t sb, size_t 
 {
     const ac_profile_t *sp = &src->prof, *dp = &dst->prof;
     if (!sp->house_start || !dp->house_start || !sp->room_stride || !dp->room_stride) return;
-    int s_hdr = sp->house_stride - sp->room_count * sp->room_stride, d_hdr = dp->house_stride - dp->room_count * dp->room_stride;
-    if (s_hdr < 0 || d_hdr < 0) return;
     for (int h = 0; h < imin(sp->house_count, dp->house_count); h++) {
         size_t sh = sb + sp->house_start + h * sp->house_stride, dh = db + dp->house_start + h * dp->house_stride;
-        if (imin(s_hdr, d_hdr) > 0) copy_bytes(src, sh, dst, dh, imin(s_hdr, d_hdr));
+        /* the headers differ (owner name 6 vs 8 bytes, ids moved), so only the rooms are copied */
         for (int r = 0; r < imin(sp->room_count, dp->room_count); r++)
-            copy_bytes(src, sh + s_hdr + r * sp->room_stride, dst, dh + d_hdr + r * dp->room_stride, imin(sp->room_stride, dp->room_stride));
+            copy_bytes(src, sh + sp->room_start + r * sp->room_stride, dst, dh + dp->room_start + r * dp->room_stride, imin(sp->room_stride, dp->room_stride));
     }
 }
 

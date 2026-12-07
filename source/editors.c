@@ -1135,7 +1135,10 @@ static void edit_item_field(ac_save_t *s, int slot, int field, const char *title
 
 static void villager_menu(ac_save_t *s, int slot, const uint8_t *pack, size_t packlen)
 {
-    static const char *const PERS[] = { "Lazy", "Jock", "Cranky", "Normal", "Peppy", "Snooty" };
+    /* the GameCube games number personalities in another order (ac-decomp mNpc_LOOKS_*, ACSE) */
+    static const char *const PERS_ACCF[] = { "Lazy", "Jock", "Cranky", "Normal", "Peppy", "Snooty" };
+    static const char *const PERS_GC[] = { "Normal", "Peppy", "Lazy", "Jock", "Cranky", "Snooty" };
+    const char *const *PERS = ac_is_gc(s) ? PERS_GC : PERS_ACCF;
     for (;;) {
         char t[40], cp[64], nm[40], line[6][96];
         int id = ac_get_resident_id(s, slot);

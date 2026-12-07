@@ -16,8 +16,38 @@ static ac_save_t *mk(size_t len, const char *id, size_t idoff)
     return &s;
 }
 
+/* A 2 MB card image whose live directory and block map are the backups (blocks 2 and 4), with the town file at
+ * block `first` and, unless `gap`, its 57 blocks chained in order. */
+static uint8_t *raw_card(const char *id, unsigned first, int gap)
+{
+    uint8_t *c = calloc(1, 0x200000);
+    c[0x2000 + 0x1FFB] = 1, c[0x4000 + 0x1FFB] = 2;     /* directory update counters */
+    c[0x6000 + 5] = 1, c[0x8000 + 5] = 2;               /* block map update counters */
+    memcpy(c + 0x2000, "GAFE", 4);                      /* a stale entry in the old directory */
+    uint8_t *e = c + 0x4000 + 3 * 0x40;
+    memcpy(e, id, 4);
+    e[0x36] = first >> 8, e[0x37] = first, e[0x39] = 57;
+    for (unsigned b = first; b < first + 57; b++) {
+        unsigned nx = b + 1 < first + 57 ? b + 1 + (gap && b == first + 10) : 0xFFFF;
+        c[0x8000 + 0xA + (b - 5) * 2] = nx >> 8, c[0x8000 + 0xA + (b - 5) * 2 + 1] = nx;
+    }
+    return c;
+}
+
 int main(void)
 {
+    {   /* raw card images: the save is found through the live directory and block map */
+        game_type_t gt; container_t ct; int st;
+        uint8_t *c = raw_card("GAFE", 20, 0);
+        assert(ac_detect(c, 0x200000, &gt, &ct, &st) && gt == GT_GC_VANILLA && ct == CT_GC_RAW && st == 20 * 0x2000 + 0x26000);
+        free(c);
+        c = raw_card("GAEJ", 7, 0);
+        assert(ac_detect(c, 0x200000, &gt, &ct, &st) && gt == GT_GC_EPLUS && st == 7 * 0x2000 + 0x10000);
+        free(c);
+        c = raw_card("GAFE", 20, 1);   /* fragmented: refused rather than edited in the wrong blocks */
+        assert(!ac_detect(c, 0x200000, &gt, &ct, &st));
+        free(c);
+    }
     char buf[128];
     /* ACCF */
     ac_save_t *s = mk(0x40F340, NULL, 0);
@@ -195,6 +225,11 @@ int main(void)
     assert(!strcmp(buf, "Isle") && ac_island_bought(s, 0) == -1);
     ac_update_all_crc(s);
     assert(ac_check_all_crc(s, buf, sizeof buf) == 0);
+    {   /* GC house floors start at +0x38 (mailbox after them at +0x1A30) */
+        uint16_t room[256] = { 0x1357 };
+        ac_set_house_room(s, 1, 2, room, 256);
+        assert(ac_u16(s, s->save_start + 0x9CE8 + 0x26B0 + 0x38 + 2 * 0x8A8) == 0x1357);
+    }
     /* e+ */
     s = mk(0x72040, "GAEJ", 0);
     assert(ac_is_eplus(s) && s->save_start == 0x10040);
@@ -215,6 +250,16 @@ int main(void)
     {
         size_t len;
         assert(ac_pattern_block(s, 4, 1, &len) == s->save_start + 0xC560 + 0x3860 + 0xD00);
+    }
+    {   /* e+ houses are 0x3860 apart, rooms at +0x30; a room edit leaves the islands alone */
+        uint16_t room[256];
+        for (int i = 0; i < 256; i++) room[i] = 0x2468;
+        ac_get_island_name_at(s, 0, buf, sizeof buf);
+        char isl[32]; snprintf(isl, sizeof isl, "%s", buf);
+        for (int r = 0; r < 3; r++) ac_set_house_room(s, 1, r, room, 256);
+        assert(ac_u16(s, s->save_start + 0xA340 + 0x3860 + 0x30) == 0x2468);
+        ac_get_island_name_at(s, 0, buf, sizeof buf);
+        assert(!strcmp(buf, isl));
     }
     puts("host tests ok");
     return 0;
