@@ -1073,6 +1073,20 @@ static void ed_shoplevel(pctx_t *c) { int64_t v = ac_get_nook_style(c->s); if (u
 static bool only_gc(const ac_save_t *s) { return ac_is_gc(s); }
 static void sh_perfect(pctx_t *c, char *o, size_t n) { int v = ac_get_perfect_days(c->s); if (v < 0) snprintf(o, n, "not perfect"); else snprintf(o, n, "%d", v); }
 static void ed_perfect(pctx_t *c) { int64_t v = ac_get_perfect_days(c->s); if (ui_number("Perfect town", "Days the town has been perfect (-1: not perfect)", &v, -1, 127)) ac_set_perfect_days(c->s, (int)v); }
+static const char *const VISITORS[10] = { "Not decided", "Town event", "Joan", "K.K. Slider", "Nobody", "Wisp", "UFO", "Wendell", "Pascal", "Saharah" };
+static const char *const WDAYS[7] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+static void sh_visitor(pctx_t *c, int d, char *o, size_t n) { int v = ac_get_visitor(c->s, d); snprintf(o, n, "%s", v >= 0 && v < 10 ? VISITORS[v] : "?"); }
+static void ed_visitor(pctx_t *c, int d) { int v = ac_get_visitor(c->s, d); if (ui_choice(WDAYS[d], VISITORS, 10, &v)) ac_set_visitor(c->s, d, v); }
+#define VISITOR_ROW(n) static void sh_vis##n(pctx_t *c, char *o, size_t l) { sh_visitor(c, n, o, l); } static void ed_vis##n(pctx_t *c) { ed_visitor(c, n); }
+VISITOR_ROW(0) VISITOR_ROW(1) VISITOR_ROW(2) VISITOR_ROW(3) VISITOR_ROW(4) VISITOR_ROW(5) VISITOR_ROW(6)
+static void sh_clock(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%+lld s (%+.1f days)", (long long)ac_get_clock_offset(c->s), ac_get_clock_offset(c->s) / 86400.0); }
+static void ed_clock(pctx_t *c) { int64_t v = ac_get_clock_offset(c->s); if (ui_number("Clock offset", "Seconds the game clock is ahead of the console", &v, -315360000, 315360000)) ac_set_clock_offset(c->s, v); }
+static void sh_mtree(pctx_t *c, char *o, size_t n) { int k = 0; for (int i = 0; i < 4; i++) k += ac_money_tree_used(c->s, i); snprintf(o, n, "%d of 4 used", k); }
+static void ed_mtree(pctx_t *c) { ac_reset_money_tree(c->s); }
+static void sh_bugoff(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_bugoff_score(c->s)); }
+static void ed_bugoff(pctx_t *c) { int64_t v = ac_get_bugoff_score(c->s); if (ui_number("Bug-Off leader", "Score of the leader (0-100)", &v, 0, 100)) ac_set_bugoff_score(c->s, (int)v); }
+static void sh_fishsz(pctx_t *c, char *o, size_t n) { int v = ac_get_fishing_size(c->s); snprintf(o, n, "%d.%d in", v / 10, v % 10); }
+static void ed_fishsz(pctx_t *c) { int64_t v = ac_get_fishing_size(c->s); if (ui_number("Fishing tourney leader", "Length in tenths of an inch", &v, 0, 9999)) ac_set_fishing_size(c->s, (int)v); }
 static void sh_pwdays(pctx_t *c, char *o, size_t n) { int v = ac_get_public_works_days(c->s); if (v == 255) snprintf(o, n, "no vote"); else snprintf(o, n, "%d", v); }
 static void ed_pwdays(pctx_t *c) { int64_t v = ac_get_public_works_days(c->s); if (ui_number("Public works vote", "Days left in the vote (255: none)", &v, 0, 255)) ac_set_public_works_days(c->s, (int)v); }
 static void sh_hvar(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%d", ac_get_house_variant(c->s)); }
@@ -1088,7 +1102,10 @@ static const field_t TOWN_FIELDS[] = {
     { "Train station", sh_station, ed_station, only_gc },
     { "Grass style", sh_grass, ed_grass, NULL }, { "Gate style", sh_gate, ed_gate, only_accf },
     { "Donations", sh_don, ed_don, only_accf }, { "Perfect town days", sh_perfect, ed_perfect, only_accf },
-    { "Public works vote days", sh_pwdays, ed_pwdays, only_accf }, { "Villager house look", sh_hvar, ed_hvar, only_accf }, { "Clear sold-out flags", NULL, ed_soldout, only_accf },
+    { "Public works vote days", sh_pwdays, ed_pwdays, only_accf }, { "Clock offset", sh_clock, ed_clock, only_accf }, { "Reset money tree chances", sh_mtree, ed_mtree, only_accf },
+    { "Bug-Off leader score", sh_bugoff, ed_bugoff, only_accf }, { "Fishing tourney leader size", sh_fishsz, ed_fishsz, only_accf },
+    { "Visitor: Sunday", sh_vis0, ed_vis0, only_accf }, { "Visitor: Monday", sh_vis1, ed_vis1, only_accf }, { "Visitor: Tuesday", sh_vis2, ed_vis2, only_accf }, { "Visitor: Wednesday", sh_vis3, ed_vis3, only_accf },
+    { "Visitor: Thursday", sh_vis4, ed_vis4, only_accf }, { "Visitor: Friday", sh_vis5, ed_vis5, only_accf }, { "Visitor: Saturday", sh_vis6, ed_vis6, only_accf }, { "Villager house look", sh_hvar, ed_hvar, only_accf }, { "Clear sold-out flags", NULL, ed_soldout, only_accf },
     { "Town flags (64)", NULL, ed_tflags, only_accf }, { "Town map", NULL, ed_townmap, NULL }, { "Town tasks", NULL, ed_towntasks, only_accf },
     { "Town layout file", NULL, ed_townlayout, only_accf }, { "Acres", NULL, ed_acres, NULL },
     { "Buildings", NULL, ed_buildings, only_accf }, { "Signs", NULL, ed_signs, only_accf },

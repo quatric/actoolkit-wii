@@ -67,6 +67,13 @@ int main(void)
         assert(ac_get_tan(s, 1) == 15 && ac_u8(s, 0x86C0 + 0x8418) == 15);
         ac_set_shoe_color(s, 1, 5);
         assert(ac_get_shoe_color(s, 1) == 5 && ac_u8(s, 0x86C0 + 0x8416) == 5 && ac_get_tan(s, 1) == 15);
+        ac_w16(s, 0x683A6 + 8, 2009); assert(ac_money_tree_used(s, 2) && !ac_money_tree_used(s, 0));
+        ac_reset_money_tree(s); assert(!ac_money_tree_used(s, 2));
+        ac_set_clock_offset(s, -86400); assert(ac_get_clock_offset(s) == -86400 && (int32_t)ac_u32(s, 0x632E0) < 0);
+        ac_set_clock_offset(s, 3600); assert(ac_get_clock_offset(s) == 3600);
+        ac_set_visitor(s, 6, 3); assert(ac_get_visitor(s, 6) == 3 && ac_u8(s, 0x683D8 + 6) == 3);
+        ac_set_bugoff_score(s, 88); assert(ac_get_bugoff_score(s) == 88 && ac_u32(s, 0x634F0 + 0x1F0) == 88);
+        ac_set_fishing_size(s, 420); assert(ac_get_fishing_size(s) == 420 && ac_u32(s, 0x632F0 + 0x1F0) == 420);
         ac_set_perfect_days(s, -1); assert(ac_get_perfect_days(s) == -1 && ac_u8(s, 0x683C6) == 0xFF);
         ac_set_public_works_days(s, 255); assert(ac_get_public_works_days(s) == 255);
         ac_set_house_variant(s, 9); assert(ac_get_house_variant(s) == 4);

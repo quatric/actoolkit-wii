@@ -817,6 +817,32 @@ void ac_set_player_flag(ac_save_t *s, int p, int bank, int n, bool on)
 }
 int ac_get_perfect_days(const ac_save_t *s) { return ac_is_gc(s) ? 0 : (int8_t)ac_u8(s, 0x683C6); }
 void ac_set_perfect_days(ac_save_t *s, int v) { if (!ac_is_gc(s)) ac_w8(s, 0x683C6, (uint8_t)(int8_t)v); }
+/* dSaveTownInfo_c::mMoneyTreeDates: four dYMD_c at 0x683A6. canRollMoneyTree compares them with today. */
+void ac_reset_money_tree(ac_save_t *s) { if (ac_is_gc(s)) return; for (int i = 0; i < 16; i++) ac_w8(s, 0x683A6 + i, 0); }
+int ac_money_tree_used(const ac_save_t *s, int p) { return !ac_is_gc(s) && p >= 0 && p < 4 && ac_u16(s, 0x683A6 + p * 4) != 0; }
+/* dSaveTimeOffset_c::mOffset (0x632E0): the game clock's offset from the console clock, in OSTime ticks. */
+#define AC_TICKS_PER_SEC 60750000LL
+int64_t ac_get_clock_offset(const ac_save_t *s)
+{
+    if (ac_is_gc(s)) return 0;
+    uint64_t v = ((uint64_t)ac_u32(s, 0x632E0) << 32) | ac_u32(s, 0x632E4);
+    return (int64_t)v / AC_TICKS_PER_SEC;
+}
+void ac_set_clock_offset(ac_save_t *s, int64_t secs)
+{
+    if (ac_is_gc(s)) return;
+    uint64_t v = (uint64_t)(secs * AC_TICKS_PER_SEC);
+    ac_w32(s, 0x632E0, (uint32_t)(v >> 32)); ac_w32(s, 0x632E4, (uint32_t)v);
+}
+/* dSaveVisitorNpc_c::mDays (0x683D8): a dVisitor_e per weekday, Sunday first. */
+int ac_get_visitor(const ac_save_t *s, int wday) { return (ac_is_gc(s) || wday < 0 || wday > 6) ? 0 : ac_u8(s, 0x683D8 + wday); }
+void ac_set_visitor(ac_save_t *s, int wday, int v) { if (!ac_is_gc(s) && wday >= 0 && wday <= 6) ac_w8(s, 0x683D8 + wday, v & 0xFF); }
+/* Leader of the Bug-Off (dBugOff_c at 0x634F0, mScore[0] at +0x1F0) and of the fishing tourney (dEvFishing_c at 0x632F0,
+ * mSize[0] at +0x1F0, tenths of an inch). */
+int ac_get_bugoff_score(const ac_save_t *s) { return ac_is_gc(s) ? 0 : (int)ac_u32(s, 0x634F0 + 0x1F0); }
+void ac_set_bugoff_score(ac_save_t *s, int v) { if (!ac_is_gc(s)) ac_w32(s, 0x634F0 + 0x1F0, (uint32_t)v); }
+int ac_get_fishing_size(const ac_save_t *s) { return ac_is_gc(s) ? 0 : (int)ac_u32(s, 0x632F0 + 0x1F0); }
+void ac_set_fishing_size(ac_save_t *s, int v) { if (!ac_is_gc(s)) ac_w32(s, 0x632F0 + 0x1F0, (uint32_t)v); }
 int ac_get_public_works_days(const ac_save_t *s) { return ac_is_gc(s) ? 0 : ac_u8(s, 0x735CB); }
 void ac_set_public_works_days(ac_save_t *s, int v) { if (!ac_is_gc(s)) ac_w8(s, 0x735CB, v & 0xFF); }
 int ac_get_house_variant(const ac_save_t *s) { return ac_is_gc(s) ? 0 : ac_u8(s, 0x5EB00); }

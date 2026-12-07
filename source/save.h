@@ -194,6 +194,16 @@ bool ac_get_player_flag(const ac_save_t *s, int p, int bank, int n);
 void ac_set_player_flag(ac_save_t *s, int p, int bank, int n, bool on);
 int ac_get_perfect_days(const ac_save_t *s);        /* City Folk: -1 = not perfect */
 void ac_set_perfect_days(ac_save_t *s, int v);
+void ac_reset_money_tree(ac_save_t *s);            /* City Folk: gives every player the money tree chance back */
+int ac_money_tree_used(const ac_save_t *s, int p);
+int64_t ac_get_clock_offset(const ac_save_t *s);   /* City Folk: the game clock's offset in seconds */
+void ac_set_clock_offset(ac_save_t *s, int64_t secs);
+int ac_get_visitor(const ac_save_t *s, int wday);  /* City Folk: dVisitor_e (0 unset .. 9 Saharah) for Sunday=0 .. Saturday=6 */
+void ac_set_visitor(ac_save_t *s, int wday, int v);
+int ac_get_bugoff_score(const ac_save_t *s);       /* City Folk: the Bug-Off leader's score */
+void ac_set_bugoff_score(ac_save_t *s, int v);
+int ac_get_fishing_size(const ac_save_t *s);       /* City Folk: the fishing tourney leader's size, tenths of an inch */
+void ac_set_fishing_size(ac_save_t *s, int v);
 int ac_get_public_works_days(const ac_save_t *s);   /* City Folk: days left in the vote, 255 = none */
 void ac_set_public_works_days(ac_save_t *s, int v);
 int ac_get_house_variant(const ac_save_t *s);       /* City Folk: look of the villagers' houses, 0-4 */
