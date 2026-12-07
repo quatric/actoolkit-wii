@@ -12,9 +12,9 @@ An Animal Crossing save editor that runs on the Wii itself. It is a C port of
 
 ## Installing
 
-Download `actoolkit-wii.zip` from the [latest release](https://github.com/quatric/actoolkit-wii/releases/latest), extract
-it to the root of your SD card or USB drive and start **ACToolkit Wii** from the Homebrew Channel. At start-up the app
-checks for a newer release: **A** installs it, **B** skips.
+Download `actoolkit-wii.zip` from the [latest release](https://github.com/quatric/actoolkit-wii/releases/latest),
+extract it to the root of your SD card or USB drive and start **ACToolkit Wii** from the Homebrew Channel. At start-up
+the app checks for a newer release: **A** installs it, **B** skips.
 
 ## What it edits
 
@@ -38,9 +38,9 @@ twice, as the game writes them.
 
 * **SD / USB files** are saved in place, or with **Save as...** into `ACToolkit/`.
 * **Memory card** saves are written back over the save on the card.
-* **Wii NAND** (City Folk): the old save is copied to `ACToolkit/RVFOREST-<date>.bak`, then written. This needs an IOS that
-  lets the app write to the game's save folder; if it can't, use **Save as...** and restore the file with GodModeWii or a
-  save manager.
+* **Wii NAND** (City Folk): the old save is copied to `ACToolkit/RVFOREST-<date>.bak`, then written. This needs an IOS
+  that lets the app write to the game's save folder; if it can't, use **Save as...** and restore the file with
+  GodModeWii or a save manager.
 * **`data.bin`** backups are read, but a Wii only accepts a `data.bin` signed by its own console, so an edited copy is
   saved as a plain file.
 * **Backups**: the first save of an SD / USB file or a memory-card save copies the original to
@@ -117,9 +117,7 @@ Bundled libraries in `libs/`:
 * [GodModeWii](https://github.com/quatric/GodModeWii): `source/aes.*`, `sha1.*`, `md5.*`, the data.bin layout and the
   memory-card code
 
----
-
 ## Contact
 
-- Email: quatricsoftware@gmail.com
-- Discord: https://discord.gg/GDsUqK498S
+* Email: [quatricsoftware@gmail.com](mailto:quatricsoftware@gmail.com)
+* Discord: [discord.gg/GDsUqK498S](https://discord.gg/GDsUqK498S)
