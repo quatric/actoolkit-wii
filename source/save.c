@@ -1285,14 +1285,55 @@ void ac_set_villager_item(ac_save_t *s, int slot, int field, int v)
     if (cur >= 0 && ac_in_range(s, villager_off(s, slot) + cur, 2)) ac_w16(s, villager_off(s, slot) + cur, v);
 }
 
-int ac_get_villager_gifts(const ac_save_t *s, int slot, uint16_t out[3])
+int ac_get_villager_held(const ac_save_t *s, int slot) { return ac_is_accf(s) ? ac_u16(s, villager_off(s, slot) + 0x3008) : -1; }
+void ac_set_villager_held(ac_save_t *s, int slot, int v) { if (ac_is_accf(s)) ac_w16(s, villager_off(s, slot) + 0x3008, v); }
+bool ac_get_villager_moving_out(const ac_save_t *s, int slot)
 {
-    return ac_is_accf(s) ? get_u16s(s, villager_off(s, slot) + VO_GIFTS, 3, 2, out) : 0;
+    if (!ac_is_accf(s)) return false;
+    int st = ac_u8(s, villager_off(s, slot) + VO_STATE);
+    return (st & 0x80) && !(st & 0x40);   /* dAnimal_c::isMovingOut: moving, and not moving in */
 }
-void ac_set_villager_gifts(ac_save_t *s, int slot, const uint16_t items[3])
+void ac_set_villager_moving_out(ac_save_t *s, int slot, bool on)
 {
     if (!ac_is_accf(s)) return;
-    for (int i = 0; i < 3; i++) ac_w16(s, villager_off(s, slot) + VO_GIFTS + i * 2, items[i]);
+    int st = ac_u8(s, villager_off(s, slot) + VO_STATE);
+    ac_w8(s, villager_off(s, slot) + VO_STATE, on ? (st | 0x80) & ~0x40 : st & ~0xC0);   /* setMovingOut / clearMoving */
+}
+/* dPersonalID_c's == : the town (id, name, region) and the player (id, name) */
+static bool same_person(const ac_save_t *s, size_t a, size_t b)
+{
+    for (int i = 0; i < 0x15; i++) if (ac_u8(s, a + i) != ac_u8(s, b + i)) return false;
+    for (int i = 0; i < 0x14; i++) if (ac_u8(s, a + 0x16 + i) != ac_u8(s, b + 0x16 + i)) return false;
+    return true;
+}
+int ac_villager_memory_of(const ac_save_t *s, int slot, int player)
+{
+    if (!ac_is_accf(s) || !ac_player_exists((ac_save_t *)s, player)) return -1;
+    size_t pid = ac_player_offset(s, player) + 0x7EE2, v = villager_off(s, slot);
+    if (!ac_in_range(s, v + 0x2324, 16 * 0x8C)) return -1;
+    for (int i = 0; i < 16; i++) if (same_person(s, v + 0x2324 + i * 0x8C + 0x0C, pid)) return i;
+    return -1;
+}
+int ac_get_villager_friendship(const ac_save_t *s, int slot, int player, int *value)
+{
+    int m = ac_villager_memory_of(s, slot, player);
+    if (m >= 0 && value) *value = (int8_t)ac_u8(s, villager_off(s, slot) + 0x2324 + m * 0x8C + 0x88);
+    return m;
+}
+void ac_set_villager_friendship(ac_save_t *s, int slot, int player, int value)
+{
+    int m = ac_villager_memory_of(s, slot, player);
+    if (m >= 0) ac_w8(s, villager_off(s, slot) + 0x2324 + m * 0x8C + 0x88, (uint8_t)(int8_t)(value > 127 ? 127 : value < -128 ? -128 : value));
+}
+
+int ac_get_villager_gifts(const ac_save_t *s, int slot, uint16_t out[4])
+{
+    return ac_is_accf(s) ? get_u16s(s, villager_off(s, slot) + VO_GIFTS, 4, 2, out) : 0;
+}
+void ac_set_villager_gifts(ac_save_t *s, int slot, const uint16_t items[4])
+{
+    if (!ac_is_accf(s)) return;
+    for (int i = 0; i < 4; i++) ac_w16(s, villager_off(s, slot) + VO_GIFTS + i * 2, items[i]);
 }
 
 bool ac_get_villager_birthday(const ac_save_t *s, int slot, int *month, int *day)

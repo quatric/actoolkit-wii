@@ -1209,7 +1209,7 @@ static void villager_menu(ac_save_t *s, int slot, const uint8_t *pack, size_t pa
     static const char *const PERS_GC[] = { "Normal", "Peppy", "Lazy", "Jock", "Cranky", "Snooty" };
     const char *const *PERS = ac_is_gc(s) ? PERS_GC : PERS_ACCF;
     for (;;) {
-        char t[40], cp[64], nm[40], line[6][96];
+        char t[40], cp[64], nm[40], line[7][96];
         int id = ac_get_resident_id(s, slot);
         ac_get_villager_catchphrase(s, slot, cp, sizeof cp);
         snprintf(line[0], sizeof line[0], "Villager: %04X %s", id, ac_npc_name(s, id, t, sizeof t));
@@ -1220,14 +1220,15 @@ static void villager_menu(ac_save_t *s, int slot, const uint8_t *pack, size_t pa
         ac_get_villager_name(s, slot, nm, sizeof nm);
         snprintf(line[3], sizeof line[3], "Name: %s", nm);
         snprintf(line[4], sizeof line[4], "Birthday: %d/%d", bm, bd);
-        const char *m[14];
-        int n = 0, act[14];
+        snprintf(line[5], sizeof line[5], "Moving out: %s", ac_get_villager_moving_out(s, slot) ? "yes" : "no");
+        const char *m[16];
+        int n = 0, act[16];
 #define ADD(label, a) (m[n] = (label), act[n++] = (a))
         ADD(line[0], 0); ADD(line[1], 1); ADD(line[2], 2);
         if (accf) { ADD(line[3], 9); ADD(line[4], 10); }
         ADD("Shirt", 3);
         if (ac_supports_villager_room(s)) { ADD("Umbrella", 4); ADD("Wallpaper", 5); ADD("Flooring", 6); ADD("K.K. song", 7); ADD("Furniture", 8); }
-        if (accf) ADD("Gift furniture (3)", 11);
+        if (accf) { ADD("Gift furniture (4)", 11); ADD("Held item", 12); ADD(line[5], 13); ADD("Friendship with a player", 14); }
 #undef ADD
         char title[64];
         snprintf(title, sizeof title, "Villager slot %d%s", slot + 1, st == 0xC0 ? " (just moved in)" : st == 0x80 ? " (frozen: moved away)" : "");
@@ -1268,8 +1269,33 @@ static void villager_menu(ac_save_t *s, int slot, const uint8_t *pack, size_t pa
             int64_t mo = bm >= 1 && bm <= 12 ? bm : 1, dy = bd >= 1 && bd <= 31 ? bd : 1;
             if (ui_number("Birthday", "Month", &mo, 1, 12) && ui_number("Birthday", "Day", &dy, 1, 31)) ac_set_villager_birthday(s, slot, mo, dy);
         } else if (r == 11) {
-            uint16_t v[3];
-            if (ac_get_villager_gifts(s, slot, v) && edit_slots(s, "Gift furniture", v, 3, 1)) ac_set_villager_gifts(s, slot, v);
+            uint16_t v[4];
+            if (ac_get_villager_gifts(s, slot, v) && edit_slots(s, "Gift furniture", v, 4, 1)) ac_set_villager_gifts(s, slot, v);
+        } else if (r == 12) {
+            int v;
+            if (pick_item(s, "Held item", ac_get_villager_held(s, slot), &v)) ac_set_villager_held(s, slot, v);
+        } else if (r == 13) {
+            ac_set_villager_moving_out(s, slot, !ac_get_villager_moving_out(s, slot));
+        } else if (r == 14) {
+            char pn[4][48];
+            const char *pm[4];
+            int idx[4], np = 0;
+            for (int q = 0; q < 4; q++) {
+                int fr = 0;
+                if (ac_get_villager_friendship(s, slot, q, &fr) < 0) continue;
+                char nme[40];
+                ac_get_player_name(s, q, nme, sizeof nme);
+                snprintf(pn[np], sizeof pn[np], "%s: %d", nme, fr);
+                pm[np] = pn[np]; idx[np++] = q;
+            }
+            if (!np) { ui_message("Friendship", "This villager doesn't know any of the players yet."); continue; }
+            int c = ui_menu("Friendship with", pm, np, 0);
+            if (c < 0) continue;
+            int64_t v = 0;
+            int fr = 0;
+            ac_get_villager_friendship(s, slot, idx[c], &fr);
+            v = fr;
+            if (ui_number("Friendship", "-128 to 127", &v, -128, 127)) ac_set_villager_friendship(s, slot, idx[c], (int)v);
         }
     }
 }

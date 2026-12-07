@@ -70,6 +70,26 @@ int main(void)
         ac_set_perfect_days(s, -1); assert(ac_get_perfect_days(s) == -1 && ac_u8(s, 0x683C6) == 0xFF);
         ac_set_public_works_days(s, 255); assert(ac_get_public_works_days(s) == 255);
         ac_set_house_variant(s, 9); assert(ac_get_house_variant(s) == 4);
+        {   /* a villager's memory of a player is found by the player's id (dPersonalID_c: the town, then the player) */
+            ac_write_string(s, 0x86C0 + 0x7EFA, "Ann", 8);
+            ac_write_string(s, 0x86C0 + 0x7EE4, "Town", 8);
+            ac_w16(s, 0x86C0 + 0x7EE2, 0x8123); ac_w16(s, 0x86C0 + 0x7EF8, 0x4321);
+            assert(ac_player_exists(s, 1) && ac_villager_memory_of(s, 0, 1) < 0);
+            for (int i = 0; i < 0x2C; i++) ac_w8(s, 0x21B20 + 0x2324 + 5 * 0x8C + 0x0C + i, ac_u8(s, 0x86C0 + 0x7EE2 + i));
+            int fr = 0;
+            assert(ac_villager_memory_of(s, 0, 1) == 5);
+            ac_set_villager_friendship(s, 0, 1, -100);
+            assert(ac_get_villager_friendship(s, 0, 1, &fr) == 5 && fr == -100 && ac_u8(s, 0x21B20 + 0x2324 + 5 * 0x8C + 0x88) == 0x9C);
+            ac_set_villager_friendship(s, 0, 1, 500);
+            ac_get_villager_friendship(s, 0, 1, &fr); assert(fr == 127);
+            ac_w16(s, 0x21B20 + 0x2324 + 5 * 0x8C + 0x0C + 0x16, 0x1111);   /* another player id */
+            assert(ac_villager_memory_of(s, 0, 1) < 0);
+            ac_set_villager_moving_out(s, 0, true);
+            assert(ac_get_villager_moving_out(s, 0) && ac_u8(s, 0x21B20 + 0x3030) == 0x80);
+            ac_w8(s, 0x21B20 + 0x3030, 0xC0); assert(!ac_get_villager_moving_out(s, 0));   /* moving in */
+            ac_set_villager_moving_out(s, 0, false); assert(ac_u8(s, 0x21B20 + 0x3030) == 0);
+            ac_set_villager_held(s, 0, 0x9000); assert(ac_get_villager_held(s, 0) == 0x9000 && ac_u16(s, 0x21B20 + 0x3008) == 0x9000);
+        }
         ac_set_town_flag(s, 9, true); ac_set_town_flag(s, 63, true);
         assert(ac_get_town_flag(s, 9) && ac_u8(s, 0x735C3 + 1) == 2 && ac_u8(s, 0x735C3 + 7) == 0x80);   /* bit n % 8, low first */
         ac_set_town_flag(s, 9, false); assert(!ac_get_town_flag(s, 9) && !ac_get_town_flag(s, 64));

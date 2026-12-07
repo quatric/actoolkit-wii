@@ -269,14 +269,24 @@ void ac_set_villager_personality(ac_save_t *s, int slot, int v);
 void ac_get_villager_catchphrase(const ac_save_t *s, int slot, char *out, size_t n);
 void ac_set_villager_catchphrase(ac_save_t *s, int slot, const char *text);
 /* field: 0 shirt 1 umbrella 2 wallpaper 3 carpet 4 kk_song; -1 when this game has none */
+/* City Folk, from dAnimal_c: what the villager carries (mHeldItem), whether they're moving out (the top bit of the
+ * state byte, with 0x40 for moving in), and what they remember of a player: friendship, a signed byte, found by the
+ * player's id in the villager's 16 memories (-1 when there's none) */
+int ac_get_villager_held(const ac_save_t *s, int slot);
+void ac_set_villager_held(ac_save_t *s, int slot, int v);
+bool ac_get_villager_moving_out(const ac_save_t *s, int slot);
+void ac_set_villager_moving_out(ac_save_t *s, int slot, bool on);
+int ac_villager_memory_of(const ac_save_t *s, int slot, int player);
+int ac_get_villager_friendship(const ac_save_t *s, int slot, int player, int *value);   /* the memory index or -1 */
+void ac_set_villager_friendship(ac_save_t *s, int slot, int player, int value);
 int ac_get_villager_item(const ac_save_t *s, int slot, int field);
 void ac_set_villager_item(ac_save_t *s, int slot, int field, int v);
 int ac_get_villager_furniture(const ac_save_t *s, int slot, uint16_t out[11]);
 void ac_set_villager_furniture(ac_save_t *s, int slot, const uint16_t items[11]);
 bool ac_supports_villager_room(const ac_save_t *s);
 /* City Folk only: the three gift furniture slots, birthday, name (all languages that match), move-in state */
-int ac_get_villager_gifts(const ac_save_t *s, int slot, uint16_t out[3]);
-void ac_set_villager_gifts(ac_save_t *s, int slot, const uint16_t items[3]);
+int ac_get_villager_gifts(const ac_save_t *s, int slot, uint16_t out[4]);
+void ac_set_villager_gifts(ac_save_t *s, int slot, const uint16_t items[4]);
 bool ac_get_villager_birthday(const ac_save_t *s, int slot, int *month, int *day);
 void ac_set_villager_birthday(ac_save_t *s, int slot, int month, int day);
 void ac_get_villager_name(const ac_save_t *s, int slot, char *out, size_t n);
