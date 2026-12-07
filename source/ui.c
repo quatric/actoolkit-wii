@@ -276,6 +276,8 @@ bool ui_pointer_down(void) { return ui_pointer(NULL, NULL) && (held_now & UI_A);
 
 /* ---------------------------------------------------------------- frames */
 
+void ui_restore_gx(void) { gx_state(); }
+
 u32 ui_begin(void)
 {
     held_now = read_buttons();

@@ -472,7 +472,7 @@ int main(int argc, char **argv)
         case 5: ed_stalk(&g_save); break;
         case 6: ed_collections(&g_save); break;
         case 7: ed_dlc(&g_save); break;
-        case 8: ed_tools(&g_save); break;
+        case 8: ed_tools(&g_save, g_orig, g_origlen); break;
         case 9: do_save(); break;
         case 10: save_as(); break;
         case 11: backup_original(true); break;

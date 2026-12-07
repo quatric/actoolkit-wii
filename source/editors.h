@@ -16,5 +16,5 @@ void ed_villagers(ac_save_t *s, const uint8_t *pack, size_t packlen);
 void ed_stalk(ac_save_t *s);
 void ed_collections(ac_save_t *s);
 void ed_dlc(ac_save_t *s);
-void ed_tools(ac_save_t *s);
+void ed_tools(ac_save_t *s, const uint8_t *orig, size_t origlen);   /* orig: the save as opened, or NULL */
 #endif

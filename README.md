@@ -29,7 +29,7 @@ checks for a newer release: **A** installs it, **B** skips.
 | **Houses, shops, storage** | every room of every house; Nook's stock, lost & found, recycle bin |
 | **Stalk market, museum** | prices and trend; museum donations |
 | **DLC** (City Folk) | the 256 DLC slots: import, create, clone, clear, or add any of the 94 official items (91 sent over WiiConnect24, plus 3 never sent). Can give the save's DLC items to a player, and warns about DLC items that have no slot behind them, which crash the game |
-| **Tools** | checksum check, slot analyzer, e+ <-> Animal Crossing conversion |
+| **Tools** | checksum check, slot analyzer, e+ <-> Animal Crossing conversion, and a **save inspector**: the whole save in hex, with the bytes you changed in red (**+** / **-** jump between them), the part of the save under the cursor named, its value as u8 / u16 / u32 and as an item, and byte editing that still gets the checksums redone on save |
 
 Checksums are recalculated on every save (CRC32 regions on City Folk, the 16-bit sum on GC), and GC saves are written
 twice, as the game writes them.
@@ -97,6 +97,8 @@ Bundled libraries in `libs/`:
 * libwiiinput (controllers, keyboard, mouse): AGPL-3.0
 * libwiiosk (on-screen keyboard): zlib
 * libwiiupdate (GitHub update check and installer, with mbedTLS and miniz): AGPL-3.0
+* [Dear ImGui](https://github.com/ocornut/imgui) with the GX backend from
+  [imgui_gx_backend](https://github.com/theDtubeTeam/imgui_gx_backend) (the save inspector): MIT
 
 ## Credits
 

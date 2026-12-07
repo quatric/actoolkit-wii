@@ -2,6 +2,7 @@
 #include "editors.h"
 
 #include <ctype.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +11,7 @@
 #include "convert.h"
 #include "data.h"
 #include "files.h"
+#include "inspector.h"
 #include "items.h"
 #include "ui.h"
 
@@ -1603,12 +1605,89 @@ static void convert(ac_save_t *s)
     ac_free(&d);
 }
 
-void ed_tools(ac_save_t *s)
+/* ---- the save inspector: the save's parts, by name, for its region list and readout */
+typedef struct { insp_region_t *r; char (*name)[40]; int n, max; } regions_t;
+
+static void reg(regions_t *R, size_t off, size_t len, const char *fmt, ...) __attribute__((format(printf, 4, 5)));
+static void reg(regions_t *R, size_t off, size_t len, const char *fmt, ...)
 {
-    static const char *const m[] = { "Verify checksums", "Slot analyzer", "Convert (e+ <-> Animal Crossing)", "About this save" };
+    if (R->n >= R->max || !len) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(R->name[R->n], sizeof R->name[0], fmt, ap);
+    va_end(ap);
+    R->r[R->n] = (insp_region_t){ R->name[R->n], off, len };
+    R->n++;
+}
+
+static void build_regions(const ac_save_t *s, regions_t *R)
+{
+    const ac_profile_t *p = &s->prof;
+    char t[40];
+    reg(R, s->save_start, p->save_payload_size, "Save data");
+    if (ac_is_gc(s)) {
+        reg(R, ac_soff(s, p->checksum_offset), 2, "Checksum");
+        if (s->save_start + 2 * (size_t)p->save_payload_size <= s->len)
+            reg(R, s->save_start + p->save_payload_size, p->save_payload_size, "Second copy (written on save)");
+    }
+    int cs = ac_is_accf(s) ? 2 : 1;   /* bytes a character */
+    for (int i = 0; i < p->player_count; i++) {
+        size_t o = ac_player_offset(s, i);
+        reg(R, o, p->player_stride, "Player %d", i + 1);
+        reg(R, o + p->p_name, p->p_name_max * cs, "Player %d name", i + 1);
+        reg(R, o + p->p_wallet, 4, "Player %d wallet", i + 1);
+        reg(R, o + p->p_bank, 4, "Player %d bank", i + 1);
+        reg(R, o + p->p_pockets, p->p_pockets_count * 2, "Player %d pockets", i + 1);
+        if (ac_is_accf(s)) reg(R, o + 0x1140, 4, "Player %d checksum", i + 1);
+    }
+    for (int i = 0; i < p->house_count; i++) reg(R, ac_soff(s, p->house_start + i * p->house_stride), p->house_stride, "House %d", i + 1);
+    int nv = ac_is_gc(s) ? 15 : p->villager_count;   /* the GC islanders live in the island data */
+    for (int i = 0; i < nv && i < p->villager_count; i++)
+        reg(R, ac_soff(s, p->villager_start + i * p->villager_stride), p->villager_stride, "Villager %d", i + 1);
+    reg(R, ac_soff(s, p->town_data_offset), p->town_item_count * 2, "Town items");
+    reg(R, ac_soff(s, p->acre_data_offset), p->acre_count * 2, "Acres");
+    if (p->buried_data_offset) reg(R, ac_soff(s, p->buried_data_offset), p->buried_data_size, "Buried items");
+    if (p->nook_items_offset) reg(R, ac_soff(s, p->nook_items_offset), p->nook_item_count * p->nook_item_stride, "Nook's stock");
+    for (int set = 0; set < ac_pattern_sets(s); set++)
+        for (int i = 0; i < ac_pattern_set_count(s, set); i++) {
+            size_t len, o = ac_pattern_block(s, set, i, &len);
+            reg(R, o, len, "Pattern: %s %d", ac_pattern_set_name(s, set, t, sizeof t), i + 1);
+        }
+    if (ac_is_accf(s)) {
+        reg(R, 0x5EB04, 4, "Buildings checksum");
+        reg(R, 0x5EC60, 4, "Town checksum");
+        reg(R, 0x73600, 4, "Extended checksum");
+        reg(R, 0x20F320, 4, "DLC checksum");
+        for (int i = 0; i < DLC_SLOT_COUNT; i++) reg(R, 0x20F324 + (size_t)i * DLC_SLOT_SIZE, DLC_SLOT_SIZE, "DLC slot %d", i + 1);
+    }
+}
+
+static void item_note(size_t off, char *out, size_t n, void *ctx)
+{
+    const ac_save_t *s = ctx;
+    char tmp[64];
+    off &= ~(size_t)1;   /* item codes are 16-bit, at even offsets */
+    const char *nm = ac_item_name(s, ac_u16(s, off), tmp, sizeof tmp);
+    if (strncmp(nm, "(unknown", 8)) snprintf(out, n, "u16 as an item: %s", nm);
+}
+
+static void inspect(ac_save_t *s, const uint8_t *orig, size_t origlen)
+{
+    regions_t R = { malloc(700 * sizeof(insp_region_t)), malloc(700 * sizeof(*R.name)), 0, 700 };
+    if (!R.r || !R.name) { free(R.r); free(R.name); ui_message("Save inspector", "Out of memory."); return; }
+    build_regions(s, &R);
+    if (inspector_run("Save inspector", s->data, s->len, orig, origlen, R.r, R.n, item_note, s)) s->modified = true;
+    free(R.r);
+    free(R.name);
+}
+
+void ed_tools(ac_save_t *s, const uint8_t *orig, size_t origlen)
+{
+    static const char *const m[] = { "Verify checksums", "Slot analyzer", "Convert (e+ <-> Animal Crossing)", "About this save",
+                                     "Save inspector (hex)" };
     int cur = 0;
     for (;;) {
-        int r = ui_menu("Tools", m, 4, cur);
+        int r = ui_menu("Tools", m, 5, cur);
         if (r < 0) return;
         cur = r;
         if (r == 0) {
@@ -1617,6 +1696,7 @@ void ed_tools(ac_save_t *s)
             ui_message("Checksums", n ? b : "All checksums are valid.");
         } else if (r == 1) show_analysis(s);
         else if (r == 2) convert(s);
+        else if (r == 4) inspect(s, orig, origlen);
         else {
             char b[400];
             static const char *const ct[] = { "raw", ".gci", ".gcs", "raw (Nintendont)" };

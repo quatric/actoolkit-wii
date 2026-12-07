@@ -25,6 +25,8 @@ int ui_screen_h(void);
 u32 ui_begin(void);
 void ui_end(void);
 u32 ui_held(void);
+/* sets the GX state the drawing calls need again, after something else (Dear ImGui) drew with its own */
+void ui_restore_gx(void);
 bool ui_pointer(int *x, int *y);
 bool ui_pointer_in(int x, int y, int w, int h);
 bool ui_pointer_down(void);   /* the pointer is in use and A is held */
