@@ -14,7 +14,8 @@ CFLAGS   = -g -O2 -Wall $(MACHDEP) $(INCLUDE)
 ASFLAGS  = -g $(MACHDEP) -Wa,-I$(dir $(OUTPUT))data
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS -DIMGUI_DISABLE_DEMO_WINDOWS
 LDFLAGS  = -g $(MACHDEP) -Wl,-Map,$(notdir $@).map
-LIBS     := -lwiiupdate -lwiiosk -linput-wii -lwiikeyboard -lfat -lwiiuse -lbte -logc -lz -lm
+# libpng, libjpeg-turbo, libwebp (+ sharpyuv), zlib: devkitPro portlibs, for the pattern image converter (imgload.c)
+LIBS     := -lwiiupdate -lwiiosk -linput-wii -lwiikeyboard -lfat -lwiiuse -lbte -logc -lpng16 -ljpeg -lwebp -lsharpyuv -lz -lm
 LIBDIRS  := $(CURDIR)/libs/libwiiupdate $(CURDIR)/libs/libwiiosk $(CURDIR)/libs/libwiiinput
 
 ifneq ($(BUILD),$(notdir $(CURDIR)))

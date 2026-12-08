@@ -394,6 +394,8 @@ static int parse_hint(const char *h, chip_t *c, int max)
     return n;
 }
 
+static int foot_reserve;   /* pixels kept clear on the right of the footer (for a list's counter) */
+
 u32 ui_page(const char *title, const char *hint)
 {
     u32 got = 0;
@@ -407,7 +409,7 @@ u32 ui_page(const char *title, const char *hint)
     int n = hint ? parse_hint(hint, chips, 8) : 0, x = 10, y = sh - FOOT_H + 6;
     for (int i = 0; i < n; i++) {
         int kw = ui_text_w(chips[i].key, 15) + 12, lw = ui_text_w(chips[i].label, 15), w = kw + lw + 14;
-        if (x + w > sw - 6) break;
+        if (x + w > sw - 6 - foot_reserve) break;   /* leave room for a right-aligned counter (lists) */
         bool hot = chips[i].bit && ui_pointer_in(x, y, w, 26);
         quad(x, y, w, 26, hot ? RGBA(70, 110, 190, 255) : RGBA(40, 50, 88, 255), hot ? RGBA(50, 84, 150, 255) : RGBA(30, 38, 70, 255));
         quad(x, y, kw, 26, RGBA(255, 216, 96, 255), RGBA(230, 170, 50, 255));
@@ -517,10 +519,12 @@ static int list_core(const char *title, int count, ui_row_fn row, void *ctx, int
         }
         char foot[200];
         snprintf(foot, sizeof foot, "%s", hint ? hint : "A: Select  B: Back");
-        u32 chips = ui_page(title, foot);
-        k |= chips;
         char cnt[32];
         snprintf(cnt, sizeof cnt, "%d / %d", count ? cur + 1 : 0, count);
+        foot_reserve = ui_text_w(cnt, 15) + 24;   /* so footer chips don't run under the counter */
+        u32 chips = ui_page(title, foot);
+        foot_reserve = 0;
+        k |= chips;
         text_run(sw - 14 - ui_text_w(cnt, 15), sh - FOOT_H + 11, 15, C_DIM, cnt, 0, true);
         if (hover >= 0) cur = hover;
         quad(x0 - 2, y0 - 4, w + 4, per * rowh + 8, RGBA(14, 18, 36, 255), RGBA(14, 18, 36, 255));
@@ -664,13 +668,41 @@ bool ui_choice(const char *title, const char *const *names, int count, int *val)
 
 /* ---------------------------------------------------------------- number and hex entry */
 
+/* Type a value on the Wii's on-screen keyboard (libwiiosk numeric keypad: digits and a leading '-').
+ * Returns true and the clamped value when the user confirms a parseable number. */
+static bool number_osk(const char *title, int64_t cur, int64_t min, int64_t max, int64_t *out)
+{
+    char init[24], buf[24];
+    snprintf(init, sizeof init, "%lld", (long long)cur);
+    osk_config cfg;
+    OSK_DefaultConfig(&cfg);
+    cfg.title = title;
+    cfg.initial = init;
+    cfg.max_chars = 20;
+    cfg.layout = OSK_LAYOUT_NUMPAD;   /* locked keypad: 0-9, '-', '.', ',' */
+    cfg.screen_width = sw;
+    cfg.screen_height = sh;
+    cfg.flags |= OSK_FLAG_LOCK_LAYOUT | OSK_FLAG_NO_DICTIONARY | OSK_FLAG_GX_READY;
+    bool done = OSK_Prompt(&cfg, rmode, xfbs[fb ^ 1], buf, sizeof buf) == OSK_STATUS_DONE;
+    gx_state();
+    prev_held = read_buttons();
+    if (!done) return false;
+    char *end;
+    long long v = strtoll(buf, &end, 10);
+    if (end == buf) return false;        /* nothing numeric was typed */
+    if (v < min) v = min;
+    if (v > max) v = max;
+    *out = v;
+    return true;
+}
+
 bool ui_number(const char *title, const char *label, int64_t *val, int64_t min, int64_t max)
 {
     int64_t v = *val;
     static const int d1[4] = { -1000, -100, -10, -1 }, d2[4] = { 1, 10, 100, 1000 };
     for (;;) {
         u32 k = ui_begin();
-        k |= ui_page(title, "A: OK  B: Cancel  1: Max  2: Min");
+        k |= ui_page(title, "A: OK  B: Cancel  1: Max  2: Min  (tap the value to type)");
         int cx = sw / 2;
         int lw = ui_text_w(label, 20);
         text_run(cx - lw / 2, 62, 20, C_TEXT, label, 0, true);
@@ -679,6 +711,7 @@ bool ui_number(const char *title, const char *label, int64_t *val, int64_t min, 
         quad(cx - 150, 96, 300, 62, RGBA(14, 18, 36, 255), RGBA(14, 18, 36, 255));
         outline(cx - 150, 96, 300, 62, RGBA(90, 108, 170, 255));
         text_run(cx - ui_text_w(t, 40) / 2, 106, 40, C_ACCENT, t, 0, true);
+        bool type_box = hit(cx - 150, 96, 300, 62);   /* tapping the value opens the keyboard */
         snprintf(t, sizeof t, "Range %lld .. %lld", (long long)min, (long long)max);
         text_run(cx - ui_text_w(t, 15) / 2, 166, 15, C_DIM, t, 0, true);
         char b[16];
@@ -688,10 +721,16 @@ bool ui_number(const char *title, const char *label, int64_t *val, int64_t min, 
             snprintf(b, sizeof b, "%+d", d2[i]);
             if (ui_button(cx - 190 + i * 98, 258, 88, 46, b)) v += d2[i];
         }
-        if (ui_button(cx - 190, 316, 184, 46, "Min")) v = min;
-        if (ui_button(cx + 6, 316, 184, 46, "Max")) v = max;
+        if (ui_button(cx - 190, 316, 118, 46, "Min")) v = min;
+        bool type_btn = ui_button(cx - 66, 316, 132, 46, "Type");
+        if (ui_button(cx + 72, 316, 118, 46, "Max")) v = max;
         bool ok = ui_button(cx - 190, 376, 184, 40, "OK"), cancel = ui_button(cx + 6, 376, 184, 40, "Cancel");
         ui_end();
+        if (type_btn || type_box) {
+            int64_t typed;
+            if (number_osk(title, v, min, max, &typed)) v = typed;
+            continue;
+        }
         if (k & UI_UP) v++;
         if (k & UI_DOWN) v--;
         if (k & UI_RIGHT) v += 10;

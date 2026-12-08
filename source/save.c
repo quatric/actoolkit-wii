@@ -332,19 +332,41 @@ void ac_write_string(ac_save_t *s, size_t off, const char *text, int max)
 
 static uint32_t crc_table[256];
 
+static void crc_init(void)
+{
+    if (crc_table[1]) return;
+    for (uint32_t i = 0; i < 256; i++) {
+        uint32_t c = i;
+        for (int k = 0; k < 8; k++) c = (c & 1) ? (c >> 1) ^ 0xEDB88320u : c >> 1;
+        crc_table[i] = c;
+    }
+}
+
+/* The game's CRC32 (reflected, 0xEDB88320) over a raw buffer, with the save's seed convention. */
+static uint32_t crc_buf(const uint8_t *d, size_t len, uint32_t seed)
+{
+    crc_init();
+    uint32_t r = seed;
+    for (size_t i = 0; i < len; i++) r = ((r >> 8) & 0x00FFFFFF) ^ crc_table[(r ^ d[i]) & 0xFF];
+    return ~r;
+}
+
 static uint32_t crc_stream(const ac_save_t *s, size_t start, size_t end, uint32_t seed)
 {
-    if (!crc_table[1]) {
-        for (uint32_t i = 0; i < 256; i++) {
-            uint32_t c = i;
-            for (int k = 0; k < 8; k++) c = (c & 1) ? (c >> 1) ^ 0xEDB88320u : c >> 1;
-            crc_table[i] = c;
-        }
-    }
-    uint32_t r = seed;
     if (end > s->len) end = s->len;
-    for (size_t i = start; i < end; i++) r = ((r >> 8) & 0x00FFFFFF) ^ crc_table[(r ^ s->data[i]) & 0xFF];
-    return ~r;
+    if (start >= end) return crc_buf(NULL, 0, seed);
+    return crc_buf(s->data + start, end - start, seed);
+}
+
+/* A full-size BITM (one DLC slot, 0x2000 bytes) ends in a CRC32 over the rest, seeded CRC_SEED_DLC, stored
+ * big-endian. True when there is no embedded CRC to check (a shorter file) or it matches. */
+bool ac_bitm_crc_ok(const uint8_t *raw, size_t n)
+{
+    if (n < 0x18C || memcmp(raw, "BITM", 4)) return false;   /* not a BITM at all */
+    if (n < DLC_SLOT_SIZE) return true;                      /* no trailing CRC in a partial file */
+    uint32_t want = (uint32_t)raw[DLC_SLOT_SIZE - 4] << 24 | raw[DLC_SLOT_SIZE - 3] << 16 |
+                    raw[DLC_SLOT_SIZE - 2] << 8 | raw[DLC_SLOT_SIZE - 1];
+    return crc_buf(raw, DLC_SLOT_SIZE - 4, CRC_SEED_DLC) == want;
 }
 
 static uint32_t crc_region(ac_save_t *s, size_t crc_off, size_t start, size_t end, uint32_t seed, bool write)
@@ -475,20 +497,21 @@ void ac_set_points(ac_save_t *s, int p, uint32_t v) { ac_set_nook_points(s, p, 0
 /* dPrivateHRAInfo_c::mLastScore, the points of the last Happy Room Academy rating */
 uint32_t ac_get_hra_score(const ac_save_t *s, int p) { return ac_is_accf(s) ? ac_u32(s, 0x114C + ac_player_offset(s, p)) : 0; }
 void ac_set_hra_score(ac_save_t *s, int p, uint32_t v) { if (ac_is_accf(s)) ac_w32(s, 0x114C + ac_player_offset(s, p), v); }
-/* dPrivateData_c::mBirthday */
+/* dPrivateData_c::mBirthday. The month is stored 0-based (0 = January, 11 = December); the day is 1-based.
+ * (Villager birthdays, in contrast, are stored 1-based - see ac_get_villager_birthday.) */
 bool ac_get_player_birthday(const ac_save_t *s, int p, int *month, int *day)
 {
     if (!ac_is_accf(s)) return false;
     size_t o = ac_player_offset(s, p);
-    *month = ac_u8(s, o + 0x8406);
+    *month = ac_u8(s, o + 0x8406) + 1;
     *day = ac_u8(s, o + 0x8407);
     return true;
 }
 void ac_set_player_birthday(ac_save_t *s, int p, int month, int day)
 {
-    if (!ac_is_accf(s)) return;
+    if (!ac_is_accf(s) || month < 1 || month > 12 || day < 1 || day > 31) return;
     size_t o = ac_player_offset(s, p);
-    ac_w8(s, o + 0x8406, month);
+    ac_w8(s, o + 0x8406, month - 1);
     ac_w8(s, o + 0x8407, day);
 }
 void ac_get_player_name(const ac_save_t *s, int p, char *out, size_t n)

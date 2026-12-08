@@ -11,6 +11,7 @@
 #include "convert.h"
 #include "data.h"
 #include "files.h"
+#include "imgload.h"
 #include "inspector.h"
 #include "items.h"
 #include "ui.h"
@@ -445,25 +446,17 @@ static void pattern_official(ac_save_t *s, int set, int slot)
     s->modified = true;
 }
 
-/* 24/32-bit uncompressed BMP, any size: scaled to 32x32 and matched to the nearest colour of the pattern's palette */
+/* A picture (BMP, PNG, JPEG, GIF, TGA or WebP), any size: scaled to 32x32 and matched to the nearest colour of
+ * the pattern's palette. img_load gives RGBA with the top row first. */
 static void pattern_from_bmp(ac_save_t *s, int set, int slot)
 {
     char path[300];
-    size_t n;
-    if (!browse_file("Pick a picture (.bmp, 24 or 32 bit)", path, sizeof path)) return;
-    uint8_t *b = read_whole(path, &n);
-    if (!b) { ui_message("Picture", "Couldn't read the file."); return; }
-    #define LE32(o) ((uint32_t)b[o] | b[(o) + 1] << 8 | b[(o) + 2] << 16 | (uint32_t)b[(o) + 3] << 24)
-    int32_t w = n >= 54 ? (int32_t)LE32(18) : 0, h = n >= 54 ? (int32_t)LE32(22) : 0;
-    int bpp = n >= 54 ? b[28] | b[29] << 8 : 0;
-    uint32_t data = n >= 54 ? LE32(10) : 0, comp = n >= 54 ? LE32(30) : 1;
-    bool flip = h > 0;
-    if (h < 0) h = -h;
-    size_t stride = ((size_t)w * (bpp / 8) + 3) & ~(size_t)3;
-    if (n < 54 || b[0] != 'B' || b[1] != 'M' || (bpp != 24 && bpp != 32) || (comp != 0 && comp != 3) || w <= 0 || h <= 0 ||
-        data + stride * (size_t)h > n) {
-        ui_message("Picture", "Only uncompressed 24 or 32 bit .bmp pictures can be used.");
-        free(b);
+    if (!browse_file("Pick a picture (BMP, PNG, JPEG, GIF, TGA, WebP)", path, sizeof path)) return;
+    int w = 0, h = 0;
+    uint8_t *img = img_load(path, &w, &h);
+    if (!img || w <= 0 || h <= 0) {
+        ui_message("Picture", "That isn't a picture this can read. Supported: BMP, PNG, JPEG, GIF, TGA, WebP (up to 4096x4096).");
+        free(img);
         return;
     }
     uint8_t rgb[16][3], px[32][32];
@@ -471,16 +464,15 @@ static void pattern_from_bmp(ac_save_t *s, int set, int slot)
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 32; x++) {
             int sx = x * w / 32, sy = y * h / 32;
-            const uint8_t *q = b + data + (size_t)(flip ? h - 1 - sy : sy) * stride + (size_t)sx * (bpp / 8);
+            const uint8_t *q = img + ((size_t)sy * w + sx) * 4;   /* RGBA, top row first */
             int best = 1, bd = 1 << 30;
             for (int i = 1; i < 16; i++) {   /* values 1-15 are the 15 colours */
-                int dr = q[2] - rgb[i][0], dg = q[1] - rgb[i][1], db = q[0] - rgb[i][2], d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+                int dr = q[0] - rgb[i][0], dg = q[1] - rgb[i][1], db = q[2] - rgb[i][2], d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
                 if (d < bd) bd = d, best = i;
             }
             px[y][x] = best;
         }
-    #undef LE32
-    free(b);
+    free(img);
     ac_set_pattern_pixels(s, set, slot, px);
 }
 
@@ -505,7 +497,7 @@ static void pattern_details(ac_save_t *s, int set, int slot)
 static void pattern_more(ac_save_t *s, int set, int slot)
 {
     const char *const items[] = { "Title, creator and town", "Palette", "Export to SD (.pat)", "Import a .pat",
-                                  "Make it from a picture (.bmp)", "Copy to another slot", "Official design (Wendell)..." };
+                                  "Make it from a picture (BMP/PNG/JPEG/GIF/TGA/WebP)", "Copy to another slot", "Official design (Wendell)..." };
     int pick = ui_menu("Pattern", items, 7, 0);
     if (pick == 0) pattern_details(s, set, slot);
     else if (pick == 1) {
@@ -924,6 +916,8 @@ static bool paint_ok(const ac_save_t *s, int idx, uint32_t brush)
     return ac_is_gc(s) || (accf_plain(ac_town_item(s, idx)) && accf_plain(brush));
 }
 
+static void ed_towntasks(pctx_t *c);   /* remove weeds / trees / rocks / flowers etc. across the whole map */
+
 static void ed_townmap(pctx_t *c)
 {
     ac_save_t *s = c->s;
@@ -962,7 +956,8 @@ static void ed_townmap(pctx_t *c)
         bool bb = ui_button(rx, 266, rw, 34, gl ? "Grass value..." : "Pick brush...");
         bool bg = ui_button(rx, 308, rw, 34, gl ? "Grab value" : "Grab item");
         bool bf = gl && ui_button(rx, 350, rw, 34, "All tiles...");
-        bool bk = ui_button(rx, gl ? 392 : 366, rw, 34, "Back");
+        bool btsk = !gl && !ac_is_gc(s) && ui_button(rx, 350, rw, 34, "Remove weeds, trees...");
+        bool bk = ui_button(rx, (gl || !ac_is_gc(s)) ? 392 : 366, rw, 34, "Back");
         ui_end();
         bool a_press = (k & UI_A) && (!ptr || onmap);
         bool a = a_press || (ui_pointer_down() && onmap) || ((ui_held() & UI_A) && (k & UI_ANY_DIR));
@@ -989,6 +984,7 @@ static void ed_townmap(pctx_t *c)
             if (r >= 0)
                 for (int i = 0; i < s->prof.grass_data_size; i++) ac_set_grass(s, i, r ? 0 : 255);
         }
+        if (btsk) ed_towntasks(c);   /* bulk remove weeds / trees / rocks / flowers / patterns / items */
         if (a && gl) ac_set_grass(s, ac_grass_index(cx, cy), grass);
         else if (a && layer == LAYER_BURIED && !ac_is_gc(s)) {
             if (a_press) ac_toggle_buried(s, cx, cy % 16, ac_is_accf(s) ? (cy / 16) * 5 + cx / 16 : 0);
@@ -1651,7 +1647,12 @@ void ed_dlc(ac_save_t *s)
             size_t len;
             uint8_t *b = read_whole(path, &len);
             int slot = ac_dlc_valid(s, r) ? ac_find_empty_dlc_slot(s) : r;
-            if (!b || slot < 0 || !ac_import_dlc(s, slot, b, len)) ui_message("Import", "That isn't a usable BITM file, or no slot is free.");
+            if (!b || len < 0x18C || memcmp(b, "BITM", 4)) ui_message("Import", "That isn't a usable BITM file.");
+            else if (slot < 0) ui_message("Import", "No DLC slot is free.");
+            else if (!ac_bitm_crc_ok(b, len) &&
+                     !ui_confirm("Checksum mismatch", "This BITM file's checksum doesn't match - it may be corrupt and could crash the game. Inject it anyway?")) {
+                /* user declined; leave the save untouched */
+            } else if (!ac_import_dlc(s, slot, b, len)) ui_message("Import", "That BITM file couldn't be injected.");
             free(b);
         } else if (key & UI_TWO) {
             int slot = ac_dlc_valid(s, r) ? ac_find_empty_dlc_slot(s) : r;

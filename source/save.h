@@ -366,6 +366,7 @@ int ac_dlc_drop_model(const ac_save_t *s, int slot);
 void ac_clear_dlc_slot(ac_save_t *s, int slot);
 bool ac_write_dlc_slot(ac_save_t *s, int slot, const uint8_t *bitm, size_t n);
 bool ac_import_dlc(ac_save_t *s, int slot, const uint8_t *raw, size_t n);
+bool ac_bitm_crc_ok(const uint8_t *raw, size_t n);   /* a full-size BITM's embedded checksum is valid (or there's none) */
 int ac_find_empty_dlc_slot(const ac_save_t *s);
 int ac_patch_catalog_for_dlc(ac_save_t *s, int p);
 bool ac_clone_dlc_slot(ac_save_t *s, int src, int dst);
