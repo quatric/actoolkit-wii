@@ -1,6 +1,8 @@
 #include "dlcnet.h"
 
+#include <errno.h>
 #include <network.h>
+#include <ogc/lwp_watchdog.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -90,14 +92,27 @@ static int on_progress(void *ctx, long long done, long long total)
     return ((prog_t *)ctx)->cancel;
 }
 
-static bool net_ready(void)
+/* As GodModeWii does it: libogc's net_init() sleeps forever if a start-up is already running (the update check's),
+ * so start it asynchronously and poll, letting B leave. */
+static bool net_ready(const char **err)
 {
     if (net_gethostip()) return true;
-    for (int attempt = 0; attempt < 3; attempt++) {
-        char ip[16] = "", mask[16] = "", gw[16] = "";
-        if (if_config(ip, mask, gw, true) >= 0) return true;
+    bool started = false;
+    u64 began = ticks_to_millisecs(gettime()), quiet_since = began;
+    for (;;) {
+        u32 k = ui_begin();
+        k |= ui_page("Download DLC", "B: Cancel");
+        ui_label(ui_screen_w() / 2 - ui_text_w("Connecting to the network...", 20) / 2, 200, 20, 0xECF0F8FF, "Connecting to the network...");
+        ui_end();
+        u64 now = ticks_to_millisecs(gettime());
+        if (k & UI_B) { *err = "Cancelled."; return false; }
+        if (now - began > 45000) { *err = "Still no connection after 45 seconds. Check the Wii's internet settings."; return false; }
+        s32 st = net_get_status();
+        if (st == -EBUSY) quiet_since = now;
+        else if (st == 0 && net_gethostip()) return true;
+        else if (started) { *err = "Couldn't connect to the network. Check the Wii's internet settings."; return false; }
+        else if (now - quiet_since >= 500) { net_init_async(NULL, NULL); started = true; }   /* the update check retries with 50 ms gaps */
     }
-    return false;
 }
 
 bool dlcnet_fetch(int region, dlcnet_set_t *out, const char **err)
@@ -105,8 +120,7 @@ bool dlcnet_fetch(int region, dlcnet_set_t *out, const char **err)
     out->count = 0;
     if (region < 0 || region >= DLCNET_REGIONS) { *err = "Unknown region."; return false; }
     WIIUPDATE_Wait(20000);   /* the start-up update check may still be using the network */
-    ui_busy("Connecting to the network...");
-    if (!net_ready()) { *err = "Couldn't connect to the network. Check the Wii's internet settings."; return false; }
+    if (!net_ready(err)) return false;
 
     char url[96];
     snprintf(url, sizeof url, "https://" HOST "/ruu/rvforestdl_%s.enc", region_files[region]);
