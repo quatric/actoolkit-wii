@@ -38,12 +38,12 @@ twice, as the game writes them.
 
 * **SD / USB files** are saved in place, or with **Save as...** into `ACToolkit/`.
 * **Memory card** saves are written back over the save on the card.
-* **Wii NAND** (City Folk): the old save is copied to `ACToolkit/RVFOREST-<date>.bak`, then written. This needs full
-  an IOS slot that permits
-  cross-title NAND access: `meta.xml` carries `<ahb_access/>` so the Homebrew Channel grants full hardware access, but
-  reading another title's save folder also needs a cIOS set up for it (for example a d2x cIOS slot), since a stock
-  IOS refuses it regardless of AHBPROT (error -102). If it can't, use **Save as...** and restore the file with
-  GodModeWii or a save manager.
+* **Wii NAND** (City Folk): the old save is copied to `ACToolkit/RVFOREST-<date>.bak`, then written. City Folk's save
+  lives under another title, so a stock IOS refuses to read it (error -102) no matter what. ACToolkit handles this the
+  same way GodModeWii does: `meta.xml` carries `<ahb_access/>` so the Homebrew Channel leaves `HW_AHBPROT` off (if some
+  other loader didn't, it is cleared through `/dev/sha`), and the ISFS permission check in the running IOS is patched in
+  memory so every title's save opens. No cIOS is needed — just launch from the Homebrew Channel. Error -106 instead
+  means no City Folk save is installed on that NAND.
 * **`data.bin`** backups are read, but a Wii only accepts a `data.bin` signed by its own console, so an edited copy is
   saved as a plain file.
 * **Backups**: the first save of an SD / USB file or a memory-card save copies the original to

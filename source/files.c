@@ -11,16 +11,44 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <ogc/ios.h>
+#include <ogc/ipc.h>
+
 #include "aes.h"
 #include "ui.h"
+#include "ahbprot.h"
+#include "iospatch.h"
 
 static const char *const ROOTS[] = { "sd:/", "usb:/", "fat:/", "usb1:/", "usb2:/" };
 #define NROOTS (int)(sizeof ROOTS / sizeof ROOTS[0])
 static bool nand_ok;
+bool nand_full;   /* the ISFS permission check was patched, so other titles' saves open */
+
+static bool is_dolphin(void)
+{
+    s32 fd = IOS_Open("/dev/dolphin", IPC_OPEN_NONE);
+    if (fd >= 0) { IOS_Close(fd); return true; }
+    return false;
+}
 
 void files_init(void)
 {
     fatInitDefault();
+
+    /* Cross-title NAND access (the City Folk save lives under another title). A stock IOS refuses
+     * ISFS_Open on /title/00010000/... with -102 regardless of AHBPROT, so the permission check in
+     * the running IOS is patched in place. That needs HW_AHBPROT off: the Homebrew Channel leaves it
+     * off for an app whose meta.xml carries <ahb_access/>; if some other loader didn't, turn it off
+     * through /dev/sha first. Dolphin emulates ISFS and needs none of this (and has no IOS to patch). */
+    if (!is_dolphin()) {
+        if (!AHBPROT_DISABLED)
+            ahbprot_disable();
+        if (AHBPROT_DISABLED)
+            nand_full = iospatch_isfs() > 0;
+    } else {
+        nand_full = true;
+    }
+
     nand_ok = ISFS_Initialize() >= 0;
 }
 
