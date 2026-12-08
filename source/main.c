@@ -74,7 +74,7 @@ static void open_nand(void)
     int n = nand_find_accf(paths);
     if (!n) {
         char m[480];
-        snprintf(m, sizeof m, "No City Folk save could be opened from the Wii's NAND.\n\n%s\nError -102 means this IOS does not let the app read another title's data. Run the app from the Homebrew Channel (it asks for full hardware access in its meta.xml) or under a cIOS that allows NAND access.", nand_diag);
+        snprintf(m, sizeof m, "No City Folk save could be opened from the Wii's NAND.\n\n%s\nError -102 means this IOS will not let the app read another title's data; relaunch under a cIOS set up for NAND/title access (for example a d2x cIOS slot), or use a save manager that already has that access.", nand_diag);
         ui_message("NAND", m);
         return;
     }
