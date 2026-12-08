@@ -149,7 +149,7 @@ int WIIUPDATE_Popup(u32 buttons_down, wiiupdate_popup *popup);
  * *cancel (may be NULL) going non-zero stops the request. Returns the HTTP
  * status, or -1 when no complete reply came (network, DNS, TLS, cancel).
  * Servers are checked against the bundled roots (Let's Encrypt / ISRG,
- * DigiCert, Sectigo / USERTrust). */
+ * DigiCert, Sectigo / USERTrust, Google Trust Services). */
 int WIIUPDATE_HttpPost(const char *url, const char *content_type, const void *body, size_t body_len,
                        const char *user_agent, char **reply, size_t *reply_len, size_t max_reply,
                        volatile int *cancel);

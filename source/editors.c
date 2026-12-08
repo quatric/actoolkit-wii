@@ -10,6 +10,7 @@
 #include "analyzer.h"
 #include "convert.h"
 #include "data.h"
+#include "dlcnet.h"
 #include "files.h"
 #include "imgload.h"
 #include "inspector.h"
@@ -1610,12 +1611,49 @@ static bool pick_player(ac_save_t *s, int *p)
     return true;
 }
 
+/* The latest DLC from the RiiConnect24 server, the way the game would get it over WiiConnect24: each BITM goes to its
+ * official slot when that slot is free, unless the save already has the item, else the first free slot. The week's
+ * design (a BITM with item id 0xFFFF, a pattern rather than an item) isn't a DLC slot item, so it is left out. */
+static void dlc_download(ac_save_t *s)
+{
+    static int region;
+    static dlcnet_set_t set;
+    int r = ui_menu("Which region's DLC?", dlcnet_region_names, DLCNET_REGIONS, region);
+    if (r < 0) return;
+    region = r;
+    const char *err = "";
+    if (!dlcnet_fetch(region, &set, &err)) { ui_message("Download DLC", err); return; }
+    char m[400];
+    size_t o = 0;
+    int put = 0, same = 0;
+    for (int i = 0; i < set.count; i++) {
+        const uint8_t *b = set.items[i].bitm;
+        int code = ((b[8] << 8) | b[9]) * 4 + 0x9000, slot = ac_dlc_slot_for_code(s, code);
+        const char *how = "already in the save";
+        if (b[8] == 0xFF && b[9] == 0xFF) { o += snprintf(m + o, sizeof m - o, "%s: a design, not an item (see Patterns > Official design)\n", set.items[i].name); continue; }
+        if (slot >= 0) same++;
+        else {
+            for (int k = 0; k < official_dlc_item_count && slot < 0; k++)
+                if (official_dlc_items[k].code == code && !ac_dlc_valid(s, official_dlc_items[k].slot)) slot = official_dlc_items[k].slot;
+            if (slot < 0) slot = ac_find_empty_dlc_slot(s);
+            if (slot < 0) how = "no free DLC slot";
+            else if (!ac_import_dlc(s, slot, b, DLCNET_BITM_SIZE)) how = "couldn't be injected";
+            else { put++; how = "put in the save"; }
+        }
+        o += snprintf(m + o, sizeof m - o, "%s (%04X): %s\n", set.items[i].name, code, how);
+    }
+    snprintf(m + o, sizeof m - o, "\n%d new, %d already there.%s", put, same, put ? " +: Catalog marks them for the players." : "");
+    ui_message("Download DLC", m);
+}
+
 static void dlc_more(ac_save_t *s)
 {
     static const char *const m[] = { "Official items (Nintendo)...", "Give the DLC items to a player (empty pocket slots)",
-                                     "Check for DLC items that would crash the game" };
-    int r = ui_menu("DLC", m, 3, 0);
-    if (r == 0) dlc_official(s);
+                                     "Check for DLC items that would crash the game",
+                                     "Download the latest DLC (nwcs.wii.rc24.xyz)..." };
+    int r = ui_menu("DLC", m, 4, 0);
+    if (r == 3) dlc_download(s);
+    else if (r == 0) dlc_official(s);
     else if (r == 1) {
         int p = 0;
         if (!pick_player(s, &p)) return;
