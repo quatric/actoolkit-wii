@@ -5,6 +5,7 @@
 #include <string.h>
 #include "save.h"
 #include "data.h"
+#include "vff.h"
 
 static ac_save_t *mk(size_t len, const char *id, size_t idoff)
 {
@@ -313,6 +314,30 @@ int main(void)
         assert(ac_u16(s, s->save_start + 0xA340 + 0x3860 + 0x30) == 0x2468);
         ac_get_island_name_at(s, 0, buf, sizeof buf);
         assert(!strcmp(buf, isl));
+    }
+    {   /* VFF: a game_data.bin written with a long name reads back, replaces cleanly, and is refused when it can't fit */
+        enum { CS = 512, CNT = 64, TSZ = 512, TOTAL = 32 + 2 * TSZ + 4096 + CS * (CNT - 2) };
+        static uint8_t vff[TOTAL], data[18304], data2[3000], big[60 * CS], *got;
+        vff[0] = 'V', vff[1] = 'F', vff[2] = 'F', vff[3] = ' ';
+        vff[4] = 0xFE, vff[5] = 0xFF, vff[6] = 1;
+        vff[8] = 0, vff[9] = 0, vff[10] = (CNT * CS) >> 8, vff[11] = (CNT * CS) & 0xFF, vff[12] = 0, vff[13] = CS / 16;
+        for (size_t i = 0; i < sizeof data; i++) data[i] = (uint8_t)(i * 7 + 1);
+        memset(data2, 0xA5, sizeof data2);
+        const char *err = "";
+        size_t n = 0;
+        assert(vff_put(vff, sizeof vff, "game_data.bin", data, sizeof data, &err));
+        got = vff_get(vff, sizeof vff, "GAME_DATA.BIN", &n);
+        assert(got && n == sizeof data && !memcmp(got, data, n));
+        free(got);
+        assert(!memcmp(vff + 32, vff + 32 + TSZ, TSZ));   /* both FAT copies agree */
+        assert(vff_put(vff, sizeof vff, "game_data.bin", data2, sizeof data2, &err));   /* smaller replacement */
+        got = vff_get(vff, sizeof vff, "game_data.bin", &n);
+        assert(got && n == sizeof data2 && !memcmp(got, data2, n));
+        free(got);
+        assert(!vff_put(vff, sizeof vff, "big.bin", big, sizeof big, &err));   /* more than is free */
+        got = vff_get(vff, sizeof vff, "game_data.bin", &n);
+        assert(got && n == sizeof data2);   /* the refused write left the volume alone */
+        free(got);
     }
     puts("host tests ok");
     return 0;

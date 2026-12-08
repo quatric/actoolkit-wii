@@ -14,7 +14,7 @@
 #include "ui.h"
 #include <wiiupdate.h>
 
-#define VERSION "2.1.2"
+#define VERSION "2.2.0"
 
 typedef enum { SRC_NONE, SRC_FILE, SRC_NAND, SRC_CARD, SRC_DATABIN } src_t;
 
