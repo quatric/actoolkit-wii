@@ -38,8 +38,10 @@ twice, as the game writes them.
 
 * **SD / USB files** are saved in place, or with **Save as...** into `ACToolkit/`.
 * **Memory card** saves are written back over the save on the card.
-* **Wii NAND** (City Folk): the old save is copied to `ACToolkit/RVFOREST-<date>.bak`, then written. This needs an IOS
-  that lets the app write to the game's save folder; if it can't, use **Save as...** and restore the file with
+* **Wii NAND** (City Folk): the old save is copied to `ACToolkit/RVFOREST-<date>.bak`, then written. This needs full
+  hardware access: `meta.xml` carries `<ahb_access/>`, so the Homebrew Channel clears AHBPROT and the app patches the
+  IOS's ISFS permission check at start-up (error -102 means that didn't happen, for example under a launcher that
+  ignores the flag; a cIOS with NAND access also works). If it can't, use **Save as...** and restore the file with
   GodModeWii or a save manager.
 * **`data.bin`** backups are read, but a Wii only accepts a `data.bin` signed by its own console, so an edited copy is
   saved as a plain file.

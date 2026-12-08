@@ -13,6 +13,7 @@
 
 #include "aes.h"
 #include "ui.h"
+#include "iospatch.h"
 
 static const char *const ROOTS[] = { "sd:/", "usb:/", "fat:/", "usb1:/", "usb2:/" };
 #define NROOTS (int)(sizeof ROOTS / sizeof ROOTS[0])
@@ -21,6 +22,7 @@ static bool nand_ok;
 void files_init(void)
 {
     fatInitDefault();
+    iospatch_isfs();
     nand_ok = ISFS_Initialize() >= 0;
 }
 
