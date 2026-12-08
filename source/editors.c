@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <time.h>
 
 #include "analyzer.h"
 #include "convert.h"
@@ -16,6 +18,7 @@
 #include "inspector.h"
 #include "items.h"
 #include "ui.h"
+#include "vff.h"
 
 /* ====================================================================== helpers */
 
@@ -1611,26 +1614,21 @@ static bool pick_player(ac_save_t *s, int *p)
     return true;
 }
 
-/* The latest DLC from the RiiConnect24 server, the way the game would get it over WiiConnect24: each BITM goes to its
- * official slot when that slot is free, unless the save already has the item, else the first free slot. The week's
- * design (a BITM with item id 0xFFFF, a pattern rather than an item) isn't a DLC slot item, so it is left out. */
-static void dlc_download(ac_save_t *s)
+/* The latest DLC from the RiiConnect24 server. The game keeps its downloads in wc24dl.vff in its save folder, as
+ * game_data.bin (the decrypted archive), and installs them into the save itself; so that file is what gets written.
+ * Or the items go straight into the DLC slots: each BITM to its official slot when that slot is free, unless the
+ * save already has the item, else the first free slot. The week's design (a BITM with item id 0xFFFF, a pattern
+ * rather than an item) isn't a DLC slot item, so that way leaves it out. */
+static bool dlc_to_slots(ac_save_t *s, const dlcnet_set_t *set)
 {
-    static int region;
-    static dlcnet_set_t set;
-    int r = ui_menu("Which region's DLC?", dlcnet_region_names, DLCNET_REGIONS, region);
-    if (r < 0) return;
-    region = r;
-    const char *err = "";
-    if (!dlcnet_fetch(region, &set, &err)) { ui_message("Download DLC", err); return; }
     char m[400];
     size_t o = 0;
     int put = 0, same = 0;
-    for (int i = 0; i < set.count; i++) {
-        const uint8_t *b = set.items[i].bitm;
+    for (int i = 0; i < set->count; i++) {
+        const uint8_t *b = set->items[i].bitm;
         int code = ((b[8] << 8) | b[9]) * 4 + 0x9000, slot = ac_dlc_slot_for_code(s, code);
         const char *how = "already in the save";
-        if (b[8] == 0xFF && b[9] == 0xFF) { o += snprintf(m + o, sizeof m - o, "%s: a design, not an item (see Patterns > Official design)\n", set.items[i].name); continue; }
+        if (b[8] == 0xFF && b[9] == 0xFF) { o += snprintf(m + o, sizeof m - o, "%s: a design, not an item (see Patterns > Official design)\n", set->items[i].name); continue; }
         if (slot >= 0) same++;
         else {
             for (int k = 0; k < official_dlc_item_count && slot < 0; k++)
@@ -1640,10 +1638,110 @@ static void dlc_download(ac_save_t *s)
             else if (!ac_import_dlc(s, slot, b, DLCNET_BITM_SIZE)) how = "couldn't be injected";
             else { put++; how = "put in the save"; }
         }
-        o += snprintf(m + o, sizeof m - o, "%s (%04X): %s\n", set.items[i].name, code, how);
+        o += snprintf(m + o, sizeof m - o, "%s (%04X): %s\n", set->items[i].name, code, how);
     }
     snprintf(m + o, sizeof m - o, "\n%d new, %d already there.%s", put, same, put ? " +: Catalog marks them for the players." : "");
     ui_message("Download DLC", m);
+    return put > 0;
+}
+
+/* The region of the City Folk save on the NAND (RUUE/P/J/K -> 0..3), and the folder it is in; -1 for a save from elsewhere. */
+static int nand_save_region(const ac_save_t *s, char *dir, size_t n)
+{
+    if (strncmp(s->path, NAND_PREFIX "/title/00010000/", 5 + 16)) return -1;
+    const char *id = s->path + 5 + 16, *end = strrchr(s->path, '/');
+    if (!end || end < id + 8) return -1;
+    snprintf(dir, n, "%.*s", (int)(end - s->path - 5), s->path + 5);
+    if (!strncasecmp(id + 6, "45", 2)) return 0;
+    if (!strncasecmp(id + 6, "50", 2)) return 1;
+    if (!strncasecmp(id + 6, "4a", 2)) return 2;
+    if (!strncasecmp(id + 6, "4b", 2)) return 3;
+    return -1;
+}
+
+/* Puts the archive into the VFF held in vff (len bytes) as game_data.bin and reads it back to be sure. */
+static bool vff_install(uint8_t *vff, size_t len, const dlcnet_set_t *set, const char **err)
+{
+    if (!vff_put(vff, len, DLCNET_VFF_FILE, set->raw, set->raw_len, err)) return false;
+    size_t n = 0;
+    uint8_t *chk = vff_get(vff, len, DLCNET_VFF_FILE, &n);
+    bool ok = chk && n == set->raw_len && !memcmp(chk, set->raw, n);
+    free(chk);
+    if (!ok) *err = "The file didn't read back from the VFF.";
+    return ok;
+}
+
+static void dlc_to_vff(ac_save_t *s, const dlcnet_set_t *set, const char *nand_dir)
+{
+    char m[500], path[320], dir[200];
+    const char *err = "";
+    size_t len = 0;
+    uint8_t *vff = NULL;
+    bool on_nand = nand_dir != NULL;
+    int e = 0;
+    if (on_nand) {   /* the file is wc24dl.vff in lower case; try upper case too */
+        static const char *const names[2] = { "wc24dl.vff", "WC24DL.VFF" };
+        for (int k = 0; k < 2 && !vff; k++) {
+            snprintf(path, sizeof path, "%s/%s", nand_dir, names[k]);
+            vff = nand_read(path, &len, &e);
+        }
+        if (!vff) {
+            snprintf(m, sizeof m, "Couldn't open wc24dl.vff in the game's save folder on the NAND (error %d).\n\nThe game creates it the first time it goes online with WiiConnect24 on.", e);
+            ui_message("Download DLC", m);
+            return;
+        }
+    } else {
+        ui_message("Download DLC", "This save isn't on the NAND. Pick the game's wc24dl.vff (extracted from its save data); it is changed in place.");
+        if (!browse_file("Pick wc24dl.vff", path, sizeof path)) return;
+        vff = read_whole(path, &len);
+        if (!vff) { ui_message("Download DLC", "Couldn't read that file."); return; }
+    }
+    /* a copy of the old VFF first */
+    if (sd_dir(dir, sizeof dir)) {
+        char bk[300];
+        snprintf(bk, sizeof bk, "%s/wc24dl-%lu.bak", dir, (unsigned long)time(NULL));
+        if (!write_whole(bk, vff, len) && !ui_confirm("No backup", "The backup could not be written. Go on anyway?")) { free(vff); return; }
+    } else if (!ui_confirm("No backup", "There's no SD card or USB drive to back wc24dl.vff up to. Go on anyway?")) { free(vff); return; }
+
+    bool ok = vff_install(vff, len, set, &err);
+    if (ok) {
+        if (on_nand) {
+            ok = nand_write(path, vff, len, &e);
+            if (!ok) { snprintf(m, sizeof m, "Writing to the NAND failed (error %d).%s", e, e == -102 ? " This IOS doesn't let the app write to the save folder." : ""); err = m; }
+            else {
+                size_t cl;
+                uint8_t *chk = nand_read(path, &cl, &e);   /* read it back: a bad write would only show up in the game */
+                ok = chk && cl == len && !memcmp(chk, vff, len);
+                free(chk);
+                if (!ok) err = "The NAND didn't keep what was written (it reads back different).";
+            }
+        } else if (!(ok = write_whole(path, vff, len))) err = "Couldn't write the file back.";
+    }
+    free(vff);
+    if (!ok) { snprintf(m, sizeof m, "Not done: %s", err); ui_message("Download DLC", m); return; }
+    ui_message("Download DLC", "Done. game_data.bin is in wc24dl.vff: the game installs it into the save itself, the next time it starts with WiiConnect24 on.");
+    (void)s;
+}
+
+static void dlc_download(ac_save_t *s)
+{
+    static int region;
+    static dlcnet_set_t set;   /* zeroed once; dlcnet_free keeps it clean */
+    char nand_dir[200];
+    int nr = nand_save_region(s, nand_dir, sizeof nand_dir);
+    if (nr >= 0) region = nr;   /* the game only takes its own region's DLC */
+    else {
+        int r = ui_menu("Which region's DLC?", dlcnet_region_names, DLCNET_REGIONS, region);
+        if (r < 0) return;
+        region = r;
+    }
+    const char *err = "";
+    if (!dlcnet_fetch(region, &set, &err)) { ui_message("Download DLC", err); return; }
+    static const char *const where[] = { "Into the game's download file, wc24dl.vff (the game installs it)", "Straight into this save's DLC slots" };
+    int w = ui_menu("Put the DLC", where, 2, 0);
+    if (w == 0) dlc_to_vff(s, &set, nr >= 0 ? nand_dir : NULL);
+    else if (w == 1) dlc_to_slots(s, &set);
+    dlcnet_free(&set);
 }
 
 static void dlc_more(ac_save_t *s)

@@ -37,10 +37,16 @@ static void ofb_decrypt(const uint8_t key[16], const uint8_t iv[16], uint8_t *bu
     }
 }
 
+void dlcnet_free(dlcnet_set_t *s)
+{
+    free(s->raw);
+    s->raw = NULL, s->raw_len = 0, s->count = 0;
+}
+
 bool dlcnet_unpack(const uint8_t *file, size_t len, dlcnet_set_t *out, const char **err)
 {
     static const char *const bad = "The server sent something that isn't DLC.";
-    out->count = 0;
+    dlcnet_free(out);
     *err = bad;
     if (len <= WC24_HEADER || memcmp(file, "WC24", 4) || be32(file + 4) > 1 || len > MAX_FILE) return false;
     size_t n = len - WC24_HEADER;
@@ -72,7 +78,8 @@ bool dlcnet_unpack(const uint8_t *file, size_t len, dlcnet_set_t *out, const cha
     }
     ok = out->count > 0;
 done:
-    free(u8);
+    if (ok) out->raw = u8, out->raw_len = n;
+    else free(u8);
     return ok;
 }
 
@@ -117,7 +124,7 @@ static bool net_ready(const char **err)
 
 bool dlcnet_fetch(int region, dlcnet_set_t *out, const char **err)
 {
-    out->count = 0;
+    dlcnet_free(out);
     if (region < 0 || region >= DLCNET_REGIONS) { *err = "Unknown region."; return false; }
     WIIUPDATE_Wait(20000);   /* the start-up update check may still be using the network */
     if (!net_ready(err)) return false;

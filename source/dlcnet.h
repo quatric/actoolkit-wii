@@ -18,7 +18,15 @@ typedef struct {
 typedef struct {
     dlcnet_item_t items[DLCNET_MAX_ITEMS];
     int count;
+    uint8_t *raw;      /* the whole decrypted U8 archive, what the game keeps as game_data.bin (malloc'd) */
+    size_t raw_len;
 } dlcnet_set_t;
+
+/* Frees the set's raw archive (the set must have been zeroed once before first use). */
+void dlcnet_free(dlcnet_set_t *s);
+
+/* The file the game reads its DLC from, in the root of the title's wc24dl.vff */
+#define DLCNET_VFF_FILE "game_data.bin"
 
 /* "US", "Europe", ...: region r is 0..DLCNET_REGIONS-1 */
 #define DLCNET_REGIONS 4
