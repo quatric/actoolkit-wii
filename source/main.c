@@ -87,7 +87,7 @@ static void open_nand(void)
     for (int i = 0; i < n; i++) { snprintf(l[i], sizeof l[i], "%s  %s", names[i], paths[i]); m[i] = l[i]; }
     int r = n == 1 ? 0 : ui_menu("Which save?", m, n, 0);
     if (r < 0) return;
-    char full[80];
+    char full[300];
     snprintf(full, sizeof full, NAND_PREFIX "%s", paths[r]);
     ac_save_t s;
     ac_init(&s);
@@ -189,7 +189,7 @@ static bool backup_original(bool show)
     if (!write_whole(path, g_orig, g_origlen)) { if (show) ui_message("Backup", "Couldn't write the backup file."); return false; }
     g_backed = true;
     snprintf(g_note, sizeof g_note, "The original was backed up to\n%s", path);
-    if (show) { char m[340]; snprintf(m, sizeof m, "The save as it was opened is backed up to\n%s", path); ui_message("Backup", m); }
+    if (show) { char m[360]; snprintf(m, sizeof m, "The save as it was opened is backed up to\n%s", path); ui_message("Backup", m); }
     return true;
 }
 

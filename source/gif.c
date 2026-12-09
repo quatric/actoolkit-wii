@@ -56,7 +56,7 @@ uint8_t *gif_decode(const uint8_t *d, uint32_t n, int *out_w, int *out_h)
         /* the LZW data, its sub-blocks joined */
         uint32_t q = p, total = 0;
         while (q < n && d[q]) total += d[q], q += d[q] + 1u;
-        uint8_t *lz = malloc(total + 1);
+        uint8_t *lz = calloc(total + 1, 1);
         uint8_t *idx = malloc((size_t)fw * fh);
         uint16_t *prefix = malloc(4096 * sizeof(uint16_t));
         uint8_t *suffix = malloc(4096), *stack = malloc(4097);
