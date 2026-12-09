@@ -38,10 +38,10 @@ static bool open_vol(vol_t *v, uint8_t *d, size_t len)
     uint32_t vol = be32(d + 8);
     if (!cs || cs > 0x10000 || vol > len) return false;
     v->d = d, v->len = len, v->cs = cs, v->cnt = vol / cs;
-    if (v->cnt > 0xFFF5) return false;
+    if (v->cnt < 2 || v->cnt > 0xFFF5) return false;
     v->fat16 = v->cnt > 0xFF5;
     uint32_t fs = v->fat16 ? v->cnt * 2 : ((v->cnt + 1) / 2) * 3;
-    v->tsz = (fs + cs - 1) & ~(cs - 1);
+    v->tsz = (fs + cs - 1) / cs * cs;
     v->base = 32 + v->tsz * 2;
     if (v->base + ROOT_BYTES > len) return false;
     v->maxc = (uint32_t)((len - v->base - ROOT_BYTES) / cs) + 1;   /* cluster n starts at base + 4096 + cs * (n - 2) */
@@ -173,7 +173,7 @@ bool vff_put(uint8_t *vff, size_t len, const char *name, const uint8_t *data, si
     }
     int at = -1;
     for (int o = 0, run = 0; o < ROOT_BYTES; o += DIR_ENT) {
-        if (root[o] != 0 && root[o] != 0xE5) { run = 0; continue; }
+        if (root[o] != 0 && root[o] != 0xE5) { run = 0; at = -1; continue; }   /* a too-short gap must not stay a candidate */
         if (!run++) at = o;
         if (run == (int)slots) break;
         if (o + DIR_ENT >= ROOT_BYTES) at = -1;   /* ran out of directory before the run was long enough */
