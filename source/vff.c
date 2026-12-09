@@ -132,6 +132,7 @@ uint8_t *vff_get(const uint8_t *vff, size_t len, const char *name, size_t *n)
     if (o < 0) return NULL;
     const uint8_t *e = v.d + v.base + o;
     uint32_t c = le16(e + 26), size = le32(e + 28);
+    if (size > len) return NULL;
     uint8_t *out = malloc(size ? size : 1);
     if (!out) return NULL;
     size_t got = 0;

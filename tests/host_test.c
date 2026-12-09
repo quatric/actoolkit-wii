@@ -141,7 +141,7 @@ int main(void)
         assert(ac_get_villager_birthday(s, 4, &m, &d) && m == 12 && d == 25 && s->data[b + 0x19B3] == 12);
         ac_set_villager_item(s, 4, 2, 0x2701);
         assert(ac_u16(s, b + 0x182A) == 0x2701 && ac_u16(s, b + 0x3004) == 0x2701);
-        uint16_t g[3] = { 0x1111, 0x2222, 0xFFF1 };
+        uint16_t g[4] = { 0x1111, 0x2222, 0xFFF1, 0xFFF1 };
         ac_set_villager_gifts(s, 4, g);
         assert(ac_u16(s, b + 0x2FFE) == 0x2222 && ac_get_villager_state(s, 4) == 0);
     }

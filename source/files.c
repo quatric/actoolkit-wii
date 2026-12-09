@@ -258,7 +258,7 @@ uint8_t *nand_read(const char *path, size_t *len, int *err)
     if (!st || ISFS_GetFileStats(fd, st) < 0) { free(st); ISFS_Close(fd); *err = -1; return NULL; }
     u32 size = st->file_length;
     free(st);
-    uint8_t *buf = malloc(size), *chunk = memalign(32, 0x8000);
+    uint8_t *buf = malloc(size ? size : 1), *chunk = memalign(32, 0x8000);
     if (!buf || !chunk) { free(buf); free(chunk); ISFS_Close(fd); *err = -2; return NULL; }
     u32 done = 0;
     while (done < size) {

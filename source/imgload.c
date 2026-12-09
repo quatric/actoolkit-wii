@@ -69,7 +69,8 @@ static uint8_t *decode_jpeg(const uint8_t *buf, size_t len, int *w, int *h)
 {
     struct jpeg_decompress_struct cinfo;
     struct jerr err;
-    uint8_t *rgba = NULL, *row = NULL;
+    uint8_t * volatile rgba = NULL;
+    uint8_t * volatile row = NULL;
     cinfo.err = jpeg_std_error(&err.mgr);
     err.mgr.error_exit = jpeg_fail;
     if (setjmp(err.jb)) { jpeg_destroy_decompress(&cinfo); free(rgba); free(row); return NULL; }
