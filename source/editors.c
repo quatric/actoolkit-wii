@@ -1047,7 +1047,12 @@ static const char *const FRUIT_CF[] = { "Apple", "Orange", "Pear", "Peach", "Che
 static const char *const WEATHER[] = { "None", "Rain", "Snow", "Cherry blossoms", "Fall leaves" };
 static const char *const STATIONS[] = { "Station 1", "Station 2", "Station 3", "Station 4", "Station 5", "Station 6",
     "Station 7", "Station 8", "Station 9", "Station 10", "Station 11", "Station 12", "Station 13", "Station 14", "Station 15" };
-static void sh_fruit(pctx_t *c, char *o, size_t n) { snprintf(o, n, "%s", (ac_is_gc(c->s) ? FRUIT_GC : FRUIT_CF)[ac_get_native_fruit(c->s)]); }
+static void sh_fruit(pctx_t *c, char *o, size_t n)
+{
+    int v = ac_get_native_fruit(c->s);
+    if (v >= 0 && v < 5) snprintf(o, n, "%s", (ac_is_gc(c->s) ? FRUIT_GC : FRUIT_CF)[v]);
+    else snprintf(o, n, "(%d)", v);
+}
 static void ed_fruit(pctx_t *c)
 {
     int v = ac_get_native_fruit(c->s);
@@ -1713,10 +1718,11 @@ static void dlc_to_vff(ac_save_t *s, const dlcnet_set_t *set, const char *nand_d
     } else if (!ui_confirm("No backup", "There's no SD card or USB drive to back wc24dl.vff up to. Go on anyway?")) { free(vff); return; }
 
     bool ok = vff_install(vff, len, set, &err);
+    char emsg[256];
     if (ok) {
         if (on_nand) {
             ok = nand_write(path, vff, len, &e);
-            if (!ok) { snprintf(m, sizeof m, "Writing to the NAND failed (error %d).%s", e, e == -102 ? " This IOS doesn't let the app write to the save folder." : ""); err = m; }
+            if (!ok) { snprintf(emsg, sizeof emsg, "Writing to the NAND failed (error %d).%s", e, e == -102 ? " This IOS doesn't let the app write to the save folder." : ""); err = emsg; }
             else {
                 size_t cl;
                 uint8_t *chk = nand_read(path, &cl, &e);   /* read it back: a bad write would only show up in the game */

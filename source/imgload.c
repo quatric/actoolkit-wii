@@ -33,8 +33,8 @@ static uint8_t *decode_png(const uint8_t *buf, size_t len, int *w, int *h)
 {
     png_structp png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
     png_infop info = png ? png_create_info_struct(png) : NULL;
-    uint8_t *rgba = NULL;
-    png_bytep *rows = NULL;
+    uint8_t *volatile rgba = NULL;
+    png_bytep *volatile rows = NULL;
     if (!info) goto out;
     if (setjmp(png_jmpbuf(png))) { free(rgba); rgba = NULL; goto out; }
 

@@ -135,7 +135,7 @@ static void font_init(void)
 {
     unsigned w = osk_font_atlas_w, h = osk_font_atlas_h;
     u8 *atlas = osk_font_unpack(), *buf = memalign(32, w * h / 2), *out = buf;
-    if (!atlas || !buf) return;
+    if (!atlas || !buf) { free(atlas); free(buf); return; }
     for (unsigned ty = 0; ty < h; ty += 8)   /* I4 tiles are 8x8 texels, 4 bytes a row */
         for (unsigned tx = 0; tx < w; tx += 8)
             for (unsigned y = 0; y < 8; y++, out += 4) memcpy(out, &atlas[((ty + y) * w + tx) / 2], 4);
