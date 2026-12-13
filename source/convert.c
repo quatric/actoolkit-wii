@@ -69,7 +69,8 @@ static void copy_core(const ac_save_t *src, ac_save_t *dst)
         ac_write_gc_string(dst, dpo + dp->p_name, t, dp->p_name_max);
         ac_read_gc_string(src, spo + sp->p_town_name, sp->p_name_max, t, sizeof t);
         ac_write_gc_string(dst, dpo + dp->p_town_name, t, dp->p_name_max);
-        ac_w32(dst, dpo + dp->p_wallet, imin(ac_u32(src, spo + sp->p_wallet), 99999));
+        uint32_t wallet = ac_u32(src, spo + sp->p_wallet);
+        ac_w32(dst, dpo + dp->p_wallet, wallet < 99999u ? wallet : 99999u);
         uint32_t bank = ac_u32(src, spo + sp->p_bank);
         ac_w32(dst, dpo + dp->p_bank, bank < 999999999u ? bank : 999999999u);
         if (sp->p_debt && dp->p_debt) ac_w32(dst, dpo + dp->p_debt, ac_u32(src, spo + sp->p_debt));

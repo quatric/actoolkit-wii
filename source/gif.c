@@ -49,7 +49,7 @@ uint8_t *gif_decode(const uint8_t *d, uint32_t n, int *out_w, int *out_h)
             p += ct_n * 3;
         }
         if (!sw || !sh) sw = fx + fw, sh = fy + fh;
-        if (!ct || !fw || !fh || !sw || !sh || sw > GIF_MAX_SIDE || sh > GIF_MAX_SIDE || p >= n) return NULL;
+        if (!ct || !fw || !fh || !sw || !sh || fw > GIF_MAX_SIDE || fh > GIF_MAX_SIDE || sw > GIF_MAX_SIDE || sh > GIF_MAX_SIDE || p >= n) return NULL;
         unsigned min = d[p++];
         if (min < 2 || min > 11) return NULL;
 

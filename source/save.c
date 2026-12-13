@@ -718,12 +718,12 @@ void ac_set_face(ac_save_t *s, int p, int v)
 int ac_get_hair(const ac_save_t *s, int p) { return ac_is_gc(s) ? 0 : ac_u8(s, ac_player_offset(s, p) + 0x840B); }
 void ac_set_hair(ac_save_t *s, int p, int v)
 {
-    if (!ac_is_gc(s)) ac_w8(s, ac_player_offset(s, p) + 0x840B, v > 0x19 ? 0x19 : v);
+    if (!ac_is_gc(s)) ac_w8(s, ac_player_offset(s, p) + 0x840B, v < 0 ? 0 : (v > 0x19 ? 0x19 : v));
 }
 int ac_get_hair_color(const ac_save_t *s, int p) { return ac_is_gc(s) ? 0 : ac_u8(s, ac_player_offset(s, p) + 0x840C); }
 void ac_set_hair_color(ac_save_t *s, int p, int v)
 {
-    if (!ac_is_gc(s)) ac_w8(s, ac_player_offset(s, p) + 0x840C, v > 7 ? 7 : v);
+    if (!ac_is_gc(s)) ac_w8(s, ac_player_offset(s, p) + 0x840C, v < 0 ? 0 : (v > 7 ? 7 : v));
 }
 int ac_get_tan(const ac_save_t *s, int p)
 {
@@ -1483,11 +1483,11 @@ bool ac_set_turnip_pattern(ac_save_t *s, int v)
 
 static const struct { int off, size; } MUS[MUSEUM_KINDS] = { { 0, 30 }, { 30, 32 }, { 62, 32 }, { 94, 14 } };
 
-int ac_museum_slots(int kind) { return MUS[kind].size * 2; }
+int ac_museum_slots(int kind) { return (kind >= 0 && kind < MUSEUM_KINDS) ? MUS[kind].size * 2 : 0; }
 
 int ac_get_museum(const ac_save_t *s, int kind, uint8_t *out)
 {
-    if (ac_is_gc(s)) return 0;
+    if (ac_is_gc(s) || kind < 0 || kind >= MUSEUM_KINDS) return 0;
     for (int i = 0; i < MUS[kind].size; i++) {
         uint8_t b = ac_u8(s, MUSEUM_BASE + MUS[kind].off + i);
         out[i * 2] = b >> 4, out[i * 2 + 1] = b & 0xF;
@@ -1496,7 +1496,7 @@ int ac_get_museum(const ac_save_t *s, int kind, uint8_t *out)
 }
 void ac_set_museum(ac_save_t *s, int kind, const uint8_t *v, int n)
 {
-    if (ac_is_gc(s)) return;
+    if (ac_is_gc(s) || kind < 0 || kind >= MUSEUM_KINDS) return;
     for (int i = 0; i < MUS[kind].size; i++) {
         int hi = i * 2 < n ? v[i * 2] & 0xF : 0, lo = i * 2 + 1 < n ? v[i * 2 + 1] & 0xF : 0;
         ac_w8(s, MUSEUM_BASE + MUS[kind].off + i, hi << 4 | lo);
@@ -1754,10 +1754,12 @@ uint32_t ac_dlc_price(const ac_save_t *s, int slot) { return ac_u32(s, dlc_off(s
 void ac_set_dlc_price(ac_save_t *s, int slot, uint32_t v) { ac_w32(s, dlc_off(slot) + 0x04, v); }
 void ac_dlc_name(const ac_save_t *s, int slot, int lang, char *out, size_t n)
 {
+    if (lang < 0 || lang >= 10) { if (n) out[0] = 0; return; }
     ac_read_utf16(s, dlc_off(slot) + 0x12 + lang * 0x22, 0x22, out, n);
 }
 void ac_set_dlc_name(ac_save_t *s, int slot, int lang, const char *name)
 {
+    if (lang < 0 || lang >= 10) return;
     ac_write_utf16(s, dlc_off(slot) + 0x12 + lang * 0x22, name, 16, 0x22);
 }
 int ac_dlc_class_index(const ac_save_t *s, int slot) { return ac_u8(s, dlc_off(slot) + 0x166); }
@@ -1841,10 +1843,12 @@ int ac_patch_catalog_for_dlc(ac_save_t *s, int p)
 
 bool ac_clone_dlc_slot(ac_save_t *s, int src, int dst)
 {
-    if (src < 0 || src >= DLC_SLOT_COUNT || dst < 0 || dst >= DLC_SLOT_COUNT) return false;
+    if (ac_is_gc(s) || src < 0 || src >= DLC_SLOT_COUNT || dst < 0 || dst >= DLC_SLOT_COUNT) return false;
+    size_t soff = dlc_off(src);
+    if (!ac_in_range(s, soff, DLC_SLOT_SIZE)) return false;
     uint8_t *tmp = malloc(DLC_SLOT_SIZE);
     if (!tmp) return false;
-    memcpy(tmp, s->data + dlc_off(src), DLC_SLOT_SIZE);
+    memcpy(tmp, s->data + soff, DLC_SLOT_SIZE);
     bool ok = ac_write_dlc_slot(s, dst, tmp, DLC_SLOT_SIZE);
     free(tmp);
     return ok;

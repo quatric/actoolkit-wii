@@ -117,7 +117,7 @@ static int find_entry(const vol_t *v, const char *name, int *first)
 
 static void free_chain(vol_t *v, uint32_t c)
 {
-    for (uint32_t guard = 0; c >= 2 && c < v->eoc && guard < v->cnt; guard++) {
+    for (uint32_t guard = 0; c >= 2 && c <= v->maxc && guard < v->cnt; guard++) {
         uint32_t nx = fat_get(v, c);
         fat_set(v, c, 0);
         c = nx;
@@ -161,24 +161,25 @@ bool vff_put(uint8_t *vff, size_t len, const char *name, const uint8_t *data, si
 
     uint32_t need = n ? (uint32_t)((n + v.cs - 1) / v.cs) : 0, have = 0;
     for (uint32_t c = 2; c <= v.maxc; c++) if (!fat_get(&v, c)) have++;
-    if (oldc) for (uint32_t c = oldc, g = 0; c >= 2 && c < v.eoc && g < v.cnt; g++, c = fat_get(&v, c)) have++;
+    if (oldc) for (uint32_t c = oldc, g = 0; c >= 2 && c <= v.maxc && g < v.cnt; g++, c = fat_get(&v, c)) have++;
     if (need > have) { *err = "The VFF has no room for the download."; return false; }
 
     /* the directory slots: a long-name entry per 13 characters, plus the short one */
     uint32_t lfns = (uint32_t)((nl + 12) / 13), slots = lfns + 1;
     uint8_t *root = v.d + v.base;
-    if (old >= 0) {   /* mark the old entries deleted */
-        for (int o = first; o <= old; o += DIR_ENT) root[o] = 0xE5;
-        free_chain(&v, oldc);
-    }
     int at = -1;
     for (int o = 0, run = 0; o < ROOT_BYTES; o += DIR_ENT) {
-        if (root[o] != 0 && root[o] != 0xE5) { run = 0; at = -1; continue; }   /* a too-short gap must not stay a candidate */
+        bool is_free = (root[o] == 0 || root[o] == 0xE5) || (old >= 0 && o >= first && o <= old);
+        if (!is_free) { run = 0; at = -1; continue; }   /* a too-short gap must not stay a candidate */
         if (!run++) at = o;
         if (run == (int)slots) break;
         if (o + DIR_ENT >= ROOT_BYTES) at = -1;   /* ran out of directory before the run was long enough */
     }
     if (at < 0) { *err = "The VFF's root directory is full."; return false; }
+    if (old >= 0) {   /* mark the old entries deleted */
+        for (int o = first; o <= old; o += DIR_ENT) root[o] = 0xE5;
+        free_chain(&v, oldc);
+    }
 
     /* the short name: BASE~N.EXT, upper case, unused */
     uint8_t sfn[11];

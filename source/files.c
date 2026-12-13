@@ -367,9 +367,11 @@ uint8_t *databin_extract(const char *path, size_t *len, char *err, size_t errn)
             memcpy(best_iv, fh + 0x50, 16);
             if (named) break;
         }
-        pos += (size + 63) & ~63u;
+        uint64_t step = ((uint64_t)size + 63u) & ~63ull;
+        if (step > (uint64_t)(0x7FFFFFFFL - pos)) break;
+        pos += (long)step;
     }
-    if (best_pos < 0) { snprintf(err, errn, "No Animal Crossing save in this data.bin"); goto done; }
+    if (best_pos < 0 || best_size > 0x7FFFFFF0u) { snprintf(err, errn, "No Animal Crossing save in this data.bin"); goto done; }
     uint32_t padded = (best_size + 15) & ~15u;
     out = malloc(padded);
     if (!out || fseek(f, best_pos, SEEK_SET) || fread(out, 1, padded, f) != padded) {

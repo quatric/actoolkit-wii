@@ -1628,7 +1628,13 @@ static bool dlc_to_slots(ac_save_t *s, const dlcnet_set_t *set)
         const uint8_t *b = set->items[i].bitm;
         int code = ((b[8] << 8) | b[9]) * 4 + 0x9000, slot = ac_dlc_slot_for_code(s, code);
         const char *how = "already in the save";
-        if (b[8] == 0xFF && b[9] == 0xFF) { o += snprintf(m + o, sizeof m - o, "%s: a design, not an item (see Patterns > Official design)\n", set->items[i].name); continue; }
+        if (b[8] == 0xFF && b[9] == 0xFF) {
+            if (o < sizeof m) {
+                int w = snprintf(m + o, sizeof m - o, "%s: a design, not an item (see Patterns > Official design)\n", set->items[i].name);
+                if (w > 0) o += (size_t)w < sizeof m - o ? (size_t)w : sizeof m - o;
+            }
+            continue;
+        }
         if (slot >= 0) same++;
         else {
             for (int k = 0; k < official_dlc_item_count && slot < 0; k++)
@@ -1638,9 +1644,12 @@ static bool dlc_to_slots(ac_save_t *s, const dlcnet_set_t *set)
             else if (!ac_import_dlc(s, slot, b, DLCNET_BITM_SIZE)) how = "couldn't be injected";
             else { put++; how = "put in the save"; }
         }
-        o += snprintf(m + o, sizeof m - o, "%s (%04X): %s\n", set->items[i].name, code, how);
+        if (o < sizeof m) {
+            int w = snprintf(m + o, sizeof m - o, "%s (%04X): %s\n", set->items[i].name, code, how);
+            if (w > 0) o += (size_t)w < sizeof m - o ? (size_t)w : sizeof m - o;
+        }
     }
-    snprintf(m + o, sizeof m - o, "\n%d new, %d already there.%s", put, same, put ? " +: Catalog marks them for the players." : "");
+    if (o < sizeof m) snprintf(m + o, sizeof m - o, "\n%d new, %d already there.%s", put, same, put ? " +: Catalog marks them for the players." : "");
     ui_message("Download DLC", m);
     return put > 0;
 }
