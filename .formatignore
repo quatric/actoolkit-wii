@@ -9,3 +9,6 @@ source/data_dlc_items.c
 source/data_flags.c
 source/data_gc_items.c
 source/data_npcs.c
+tools/gen_data.py
+tools/gen_designs.py
+tools/gen_flags.py

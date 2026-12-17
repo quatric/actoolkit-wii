@@ -6,28 +6,42 @@ ones were built by another tool: section version 1 instead of 3, the Textures gr
 stored after the textures. Each is rebuilt on a vanilla model with the same textures (names, sizes, formats): the
 vanilla file is kept and every section's contents from 0x18 on (format fields and data) come from the Deluxe model.
 Already converted models are left alone, so running it twice changes nothing. Usage: fix_deluxe_models.py"""
+
 import os, struct, sys, zlib
 
 SLOT, LIMIT, SEED = 6180, 0x1820, 0x04201018
 
 
-def u16(b, o): return struct.unpack_from(">H", b, o)[0]
-def u32(b, o): return struct.unpack_from(">I", b, o)[0]
-def s32(b, o): return struct.unpack_from(">i", b, o)[0]
+def u16(b, o):
+    return struct.unpack_from(">H", b, o)[0]
+
+
+def u32(b, o):
+    return struct.unpack_from(">I", b, o)[0]
+
+
+def s32(b, o):
+    return struct.unpack_from(">i", b, o)[0]
 
 
 def lz10_dec(d):
-    if d[0] != 0x10: raise ValueError("not LZ10")
+    if d[0] != 0x10:
+        raise ValueError("not LZ10")
     n, o, i = d[1] | d[2] << 8 | d[3] << 16, bytearray(), 4
     while len(o) < n:
-        f = d[i]; i += 1
+        f = d[i]
+        i += 1
         for b in range(8):
-            if len(o) >= n: break
+            if len(o) >= n:
+                break
             if f & (0x80 >> b):
-                x = d[i] << 8 | d[i + 1]; i += 2
-                for _ in range((x >> 12) + 3): o.append(o[-((x & 0xFFF) + 1)])
+                x = d[i] << 8 | d[i + 1]
+                i += 2
+                for _ in range((x >> 12) + 3):
+                    o.append(o[-((x & 0xFFF) + 1)])
             else:
-                o.append(d[i]); i += 1
+                o.append(d[i])
+                i += 1
     return bytes(o)
 
 
@@ -35,31 +49,41 @@ def lz10_enc(d):
     """Greedy LZ10 with a hash chain; the result always decodes back to d (checked by the caller)."""
     out, i, n, heads = bytearray([0x10, len(d) & 0xFF, len(d) >> 8 & 0xFF, len(d) >> 16 & 0xFF]), 0, len(d), {}
     while i < n:
-        flag_at = len(out); out.append(0); flags = 0
+        flag_at = len(out)
+        out.append(0)
+        flags = 0
         for b in range(8):
-            if i >= n: break
+            if i >= n:
+                break
             best, bpos = 0, 0
             if i + 3 <= n:
-                for p in reversed(heads.get(d[i:i + 3], [])[-64:]):
-                    if i - p > 0x1000: break
+                for p in reversed(heads.get(d[i : i + 3], [])[-64:]):
+                    if i - p > 0x1000:
+                        break
                     l = 3
-                    while l < 18 and i + l < n and d[p + l] == d[i + l]: l += 1
-                    if l > best: best, bpos = l, p
-                    if l == 18: break
+                    while l < 18 and i + l < n and d[p + l] == d[i + l]:
+                        l += 1
+                    if l > best:
+                        best, bpos = l, p
+                    if l == 18:
+                        break
             take = best if best >= 3 else 1
             if best >= 3:
                 disp = i - bpos - 1
-                out += bytes([(best - 3) << 4 | disp >> 8, disp & 0xFF]); flags |= 0x80 >> b
+                out += bytes([(best - 3) << 4 | disp >> 8, disp & 0xFF])
+                flags |= 0x80 >> b
             else:
                 out.append(d[i])
             for k in range(i, i + take):
-                if k + 3 <= n: heads.setdefault(d[k:k + 3], []).append(k)
+                if k + 3 <= n:
+                    heads.setdefault(d[k : k + 3], []).append(k)
             i += take
         out[flag_at] = flags
     return bytes(out)
 
 
-def name_at(b, o): return b[o:b.index(0, o)].decode()
+def name_at(b, o):
+    return b[o : b.index(0, o)].decode()
 
 
 def dict_entries(b, base):
@@ -79,19 +103,26 @@ def sections(d):
 
 
 def signature(d):
-    return len(d), tuple(sorted((k, v[1], d[v[0] + 0x18:v[0] + 0x28] if k[0].startswith("Textures") else b"") for k, v in sections(d).items()))
+    return len(d), tuple(
+        sorted(
+            (k, v[1], d[v[0] + 0x18 : v[0] + 0x28] if k[0].startswith("Textures") else b"")
+            for k, v in sections(d).items()
+        )
+    )
 
 
 _table = []
 for _i in range(256):
     _c = _i
-    for _ in range(8): _c = (_c >> 1) ^ 0xEDB88320 if _c & 1 else _c >> 1
+    for _ in range(8):
+        _c = (_c >> 1) ^ 0xEDB88320 if _c & 1 else _c >> 1
     _table.append(_c)
 
 
 def crc(b, seed=SEED):
     r = seed
-    for x in b: r = (r >> 8) ^ _table[(r ^ x) & 0xFF]
+    for x in b:
+        r = (r >> 8) ^ _table[(r ^ x) & 0xFF]
     return ~r & 0xFFFFFFFF
 
 
@@ -100,7 +131,7 @@ def convert(dlx, tmpl):
     for k, (o, ln) in dst.items():
         so, sl = src[k]
         assert sl == ln, k
-        out[o + 0x18:o + ln] = dlx[so + 0x18:so + ln]
+        out[o + 0x18 : o + ln] = dlx[so + 0x18 : so + ln]
     return bytes(out)
 
 
@@ -109,7 +140,7 @@ def main():
     raw = open(path, "rb").read()
     blob = bytearray(zlib.decompress(raw[4:]))
     assert len(blob) == u32(raw, 0) == 466 * SLOT
-    slot = lambda i: blob[i * SLOT:(i + 1) * SLOT]
+    slot = lambda i: blob[i * SLOT : (i + 1) * SLOT]
     vanilla = {}
     for i in range(210):
         if slot(i)[5:9] == b"bres":
@@ -118,16 +149,20 @@ def main():
     done = skipped = 0
     for i in range(210, 466):
         s = slot(i)
-        if s[5:9] != b"bres": continue
+        if s[5:9] != b"bres":
+            continue
         d = lz10_dec(s)
-        if groups(d)[0][0].startswith("Palettes"): skipped += 1; continue
+        if groups(d)[0][0].startswith("Palettes"):
+            skipped += 1
+            continue
         t = vanilla.get(signature(d))
-        if t is None: sys.exit("no vanilla model has the textures of %d" % i)
+        if t is None:
+            sys.exit("no vanilla model has the textures of %d" % i)
         new = convert(d, t)
         z = lz10_enc(new)
         assert lz10_dec(z) == new and len(z) <= LIMIT, i
         block = z + bytes(LIMIT - len(z))
-        blob[i * SLOT:(i + 1) * SLOT] = block + struct.pack(">I", crc(block))
+        blob[i * SLOT : (i + 1) * SLOT] = block + struct.pack(">I", crc(block))
         done += 1
     if done:
         open(path, "wb").write(struct.pack(">I", len(blob)) + zlib.compress(bytes(blob), 9))
