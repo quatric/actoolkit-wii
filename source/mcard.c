@@ -7,16 +7,24 @@
 #include <string.h>
 #include <unistd.h>
 
-#define GCI_HEADER 0x40u
-#define CHUNK (32u * 1024)
+#define GCI_HEADER     0x40u
+#define CHUNK          (32u * 1024)
 #define CARD_READ_SIZE 0x200u
 
 static u8 *work[2];
 static bool inited, mounted[2];
 static u8 *bounce;
 
-static void put16(u8 *p, u32 v) { p[0] = v >> 8; p[1] = v; }
-static void put32(u8 *p, u32 v) { put16(p, v >> 16); put16(p + 2, v); }
+static void put16(u8 *p, u32 v)
+{
+    p[0] = v >> 8;
+    p[1] = v;
+}
+static void put32(u8 *p, u32 v)
+{
+    put16(p, v >> 16);
+    put16(p + 2, v);
+}
 
 /* libogc2 has no raw directory entry access: the 0x40 byte .gci header is rebuilt from card_stat */
 static s32 gci_header(s32 chn, const card_dir *dir, u8 *h)
@@ -44,14 +52,15 @@ static s32 gci_header(s32 chn, const card_dir *dir, u8 *h)
 static void clean(char *s)
 {
     for (; *s; s++)
-        if (!((*s >= '0' && *s <= '9') || (*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || *s == ' ' || *s == '.' ||
-              *s == '_' || *s == '-'))
+        if (!((*s >= '0' && *s <= '9') || (*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || *s == ' ' ||
+              *s == '.' || *s == '_' || *s == '-'))
             *s = '_';
 }
 
 static bool is_ac(const char *g)
 {
-    return !memcmp(g, "GAFE", 4) || !memcmp(g, "GAFP", 4) || !memcmp(g, "GAFU", 4) || !memcmp(g, "GAEJ", 4) || !memcmp(g, "GAEE", 4);
+    return !memcmp(g, "GAFE", 4) || !memcmp(g, "GAFP", 4) || !memcmp(g, "GAFU", 4) || !memcmp(g, "GAEJ", 4) ||
+           !memcmp(g, "GAEE", 4);
 }
 
 int mc_scan(int chn, mc_save_t *out, int max, char *note, size_t nn)
@@ -63,17 +72,32 @@ int mc_scan(int chn, mc_save_t *out, int max, char *note, size_t nn)
     }
     if (mounted[chn]) CARD_Unmount(chn), mounted[chn] = false;
     s32 r = CARD_ProbeEx(chn, &mem, &sect);
-    if (r == CARD_ERROR_NOCARD) { snprintf(note, nn, "no card"); return -1; }
-    if (r == CARD_ERROR_WRONGDEVICE) { snprintf(note, nn, "not a memory card"); return -1; }
-    if (r < 0) { snprintf(note, nn, "card not readable (%d)", (int)r); return -1; }
+    if (r == CARD_ERROR_NOCARD) {
+        snprintf(note, nn, "no card");
+        return -1;
+    }
+    if (r == CARD_ERROR_WRONGDEVICE) {
+        snprintf(note, nn, "not a memory card");
+        return -1;
+    }
+    if (r < 0) {
+        snprintf(note, nn, "card not readable (%d)", (int)r);
+        return -1;
+    }
     if (!work[chn]) work[chn] = memalign(32, CARD_WORKAREA);
-    if (!work[chn]) { snprintf(note, nn, "out of memory"); return -1; }
+    if (!work[chn]) {
+        snprintf(note, nn, "out of memory");
+        return -1;
+    }
     r = CARD_ERROR_BUSY;
     for (int t = 0; t < 20 && (r == CARD_ERROR_BUSY || r == CARD_ERROR_IOERROR); t++) {
         r = CARD_Mount(chn, work[chn], NULL);
         if (r == CARD_ERROR_BUSY || r == CARD_ERROR_IOERROR) usleep(100 * 1000);
     }
-    if (r < 0 && r != CARD_ERROR_ENCODING) { snprintf(note, nn, "mount failed (%d)", (int)r); return -1; }
+    if (r < 0 && r != CARD_ERROR_ENCODING) {
+        snprintf(note, nn, "mount failed (%d)", (int)r);
+        return -1;
+    }
     mounted[chn] = true;
 
     int n = 0;
@@ -102,10 +126,19 @@ u8 *mc_read_gci(int chn, const mc_save_t *sv, size_t *len)
 {
     u8 *img = malloc(GCI_HEADER + sv->len);
     if (!img) return NULL;
-    if (gci_header(chn, &sv->dir, img) != CARD_ERROR_READY) { free(img); return NULL; }
-    if (!bounce && !(bounce = memalign(32, CHUNK))) { free(img); return NULL; }
+    if (gci_header(chn, &sv->dir, img) != CARD_ERROR_READY) {
+        free(img);
+        return NULL;
+    }
+    if (!bounce && !(bounce = memalign(32, CHUNK))) {
+        free(img);
+        return NULL;
+    }
     card_file cf;
-    if (CARD_OpenEntry(chn, (card_dir *)&sv->dir, &cf) != CARD_ERROR_READY) { free(img); return NULL; }
+    if (CARD_OpenEntry(chn, (card_dir *)&sv->dir, &cf) != CARD_ERROR_READY) {
+        free(img);
+        return NULL;
+    }
     s32 r = CARD_ERROR_READY;
     for (u32 off = 0; off < sv->len && r == CARD_ERROR_READY; off += CHUNK) {
         u32 n = sv->len - off > CHUNK ? CHUNK : sv->len - off;
@@ -114,18 +147,30 @@ u8 *mc_read_gci(int chn, const mc_save_t *sv, size_t *len)
         if (r == CARD_ERROR_READY) memcpy(img + GCI_HEADER + off, bounce, sv->len - off > n ? n : sv->len - off);
     }
     CARD_Close(&cf);
-    if (r != CARD_ERROR_READY) { free(img); return NULL; }
+    if (r != CARD_ERROR_READY) {
+        free(img);
+        return NULL;
+    }
     *len = GCI_HEADER + sv->len;
     return img;
 }
 
 bool mc_write_gci(int chn, const mc_save_t *sv, const u8 *gci, size_t len, const char **err)
 {
-    if (len != GCI_HEADER + sv->len) { *err = "The save changed size"; return false; }
-    if (!bounce && !(bounce = memalign(32, CHUNK))) { *err = "Out of memory"; return false; }
+    if (len != GCI_HEADER + sv->len) {
+        *err = "The save changed size";
+        return false;
+    }
+    if (!bounce && !(bounce = memalign(32, CHUNK))) {
+        *err = "Out of memory";
+        return false;
+    }
     card_file cf;
     s32 r = CARD_OpenEntry(chn, (card_dir *)&sv->dir, &cf);
-    if (r != CARD_ERROR_READY) { *err = "Can't open the save on the card"; return false; }
+    if (r != CARD_ERROR_READY) {
+        *err = "Can't open the save on the card";
+        return false;
+    }
     for (u32 off = 0; off < sv->len && r == CARD_ERROR_READY; off += CHUNK) {
         u32 n = sv->len - off > CHUNK ? CHUNK : sv->len - off;
         memcpy(bounce, gci + GCI_HEADER + off, n);
@@ -133,7 +178,9 @@ bool mc_write_gci(int chn, const mc_save_t *sv, const u8 *gci, size_t len, const
     }
     CARD_Close(&cf);
     if (r != CARD_ERROR_READY) {
-        *err = r == CARD_ERROR_NOCARD ? "Memory card removed" : r == CARD_ERROR_NOPERM ? "The card refused the write" : "Memory card write failed";
+        *err = r == CARD_ERROR_NOCARD   ? "Memory card removed"
+               : r == CARD_ERROR_NOPERM ? "The card refused the write"
+                                        : "Memory card write failed";
         return false;
     }
     return true;

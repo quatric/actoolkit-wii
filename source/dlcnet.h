@@ -11,14 +11,14 @@
 #define DLCNET_BITM_SIZE 0x2000
 
 typedef struct {
-    char name[16];                          /* the file in the archive: "item.bin", "design.bin" */
+    char name[16]; /* the file in the archive: "item.bin", "design.bin" */
     uint8_t bitm[DLCNET_BITM_SIZE];
 } dlcnet_item_t;
 
 typedef struct {
     dlcnet_item_t items[DLCNET_MAX_ITEMS];
     int count;
-    uint8_t *raw;      /* the whole decrypted U8 archive, what the game keeps as game_data.bin (malloc'd) */
+    uint8_t *raw; /* the whole decrypted U8 archive, what the game keeps as game_data.bin (malloc'd) */
     size_t raw_len;
 } dlcnet_set_t;
 
@@ -29,7 +29,7 @@ void dlcnet_free(dlcnet_set_t *s);
 #define DLCNET_VFF_FILE "game_data.bin"
 
 /* "US", "Europe", ...: region r is 0..DLCNET_REGIONS-1 */
-#define DLCNET_REGIONS 4
+#define DLCNET_REGIONS  4
 extern const char *const dlcnet_region_names[DLCNET_REGIONS];
 
 /* Download and unpack the DLC for a region. Brings the network up, draws its own progress screen (B cancels).

@@ -10,7 +10,7 @@
 typedef struct {
     char name[48];
     char game[5];
-    u32 len;            /* bytes of save data (no .gci header) */
+    u32 len; /* bytes of save data (no .gci header) */
     card_dir dir;
 } mc_save_t;
 

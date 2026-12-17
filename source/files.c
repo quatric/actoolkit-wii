@@ -19,15 +19,18 @@
 #include "ahbprot.h"
 #include "iospatch.h"
 
-static const char *const ROOTS[] = { "sd:/", "usb:/", "fat:/", "usb1:/", "usb2:/" };
+static const char *const ROOTS[] = {"sd:/", "usb:/", "fat:/", "usb1:/", "usb2:/"};
 #define NROOTS (int)(sizeof ROOTS / sizeof ROOTS[0])
 static bool nand_ok;
-bool nand_full;   /* the ISFS permission check was patched, so other titles' saves open */
+bool nand_full; /* the ISFS permission check was patched, so other titles' saves open */
 
 static bool is_dolphin(void)
 {
     s32 fd = IOS_Open("/dev/dolphin", IPC_OPEN_NONE);
-    if (fd >= 0) { IOS_Close(fd); return true; }
+    if (fd >= 0) {
+        IOS_Close(fd);
+        return true;
+    }
     return false;
 }
 
@@ -41,10 +44,8 @@ void files_init(void)
      * off for an app whose meta.xml carries <ahb_access/>; if some other loader didn't, turn it off
      * through /dev/sha first. Dolphin emulates ISFS and needs none of this (and has no IOS to patch). */
     if (!is_dolphin()) {
-        if (!AHBPROT_DISABLED)
-            ahbprot_disable();
-        if (AHBPROT_DISABLED)
-            nand_full = iospatch_isfs() > 0;
+        if (!AHBPROT_DISABLED) ahbprot_disable();
+        if (AHBPROT_DISABLED) nand_full = iospatch_isfs() > 0;
     } else {
         nand_full = true;
     }
@@ -79,7 +80,10 @@ uint8_t *read_whole(const char *path, size_t *len)
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
     uint8_t *b = n > 0 && n <= 16 * 1024 * 1024 ? malloc(n) : NULL;
-    if (b && fread(b, 1, n, f) != (size_t)n) { free(b); b = NULL; }
+    if (b && fread(b, 1, n, f) != (size_t)n) {
+        free(b);
+        b = NULL;
+    }
     fclose(f);
     if (b) *len = n;
     return b;
@@ -95,8 +99,15 @@ bool write_whole(const char *path, const uint8_t *buf, size_t len)
 
 /* ---------------------------------------------------------------- browser */
 
-typedef struct { char name[256]; bool dir; long size; } ent_t;
-typedef struct { ent_t *e; int n; } dirlist_t;
+typedef struct {
+    char name[256];
+    bool dir;
+    long size;
+} ent_t;
+typedef struct {
+    ent_t *e;
+    int n;
+} dirlist_t;
 
 static int cmp_ent(const void *a, const void *b)
 {
@@ -108,8 +119,10 @@ static int cmp_ent(const void *a, const void *b)
 static void ent_row(int i, char *out, size_t n, void *ctx)
 {
     dirlist_t *l = ctx;
-    if (l->e[i].dir) snprintf(out, n, "[%s]", l->e[i].name);
-    else snprintf(out, n, "%-40.40s %9ld", l->e[i].name, l->e[i].size);
+    if (l->e[i].dir)
+        snprintf(out, n, "[%s]", l->e[i].name);
+    else
+        snprintf(out, n, "%-40.40s %9ld", l->e[i].name, l->e[i].size);
 }
 
 static bool read_dir(const char *path, dirlist_t *l)
@@ -134,7 +147,7 @@ static bool read_dir(const char *path, dirlist_t *l)
         snprintf(full, sizeof full, "%s%s", path, de->d_name);
         e->dir = de->d_type == DT_DIR || (stat(full, &st) == 0 && S_ISDIR(st.st_mode));
         e->size = !e->dir && stat(full, &st) == 0 ? (long)st.st_size : 0;
-        if (!strcmp(e->name, "..")) continue;   /* the browser has its own way up */
+        if (!strcmp(e->name, "..")) continue; /* the browser has its own way up */
         l->n++;
     }
     closedir(d);
@@ -148,22 +161,33 @@ bool browse_file_at(const char *title, const char *start, char *out, size_t n)
     int rootsel[NROOTS], nr = 0;
     for (int i = 0; i < NROOTS; i++)
         if (root_ok(ROOTS[i])) rootsel[nr++] = i;
-    if (!nr) { ui_message("No drive", "No SD card or USB drive was found (FAT formatted)."); return false; }
+    if (!nr) {
+        ui_message("No drive", "No SD card or USB drive was found (FAT formatted).");
+        return false;
+    }
     bool at_roots = nr > 1;
     if (!at_roots) snprintf(path, sizeof path, "%s", ROOTS[rootsel[0]]);
-    if (start && start[0]) { snprintf(path, sizeof path, "%s", start); at_roots = false; }
+    if (start && start[0]) {
+        snprintf(path, sizeof path, "%s", start);
+        at_roots = false;
+    }
     for (;;) {
         if (at_roots) {
             const char *names[NROOTS];
-            for (int i = 0; i < nr; i++) names[i] = ROOTS[rootsel[i]];
+            for (int i = 0; i < nr; i++)
+                names[i] = ROOTS[rootsel[i]];
             int r = ui_menu(title, names, nr, 0);
             if (r < 0) return false;
             snprintf(path, sizeof path, "%s", names[r]);
             at_roots = false;
             continue;
         }
-        dirlist_t l = { 0 };
-        if (!read_dir(path, &l)) { ui_message("Can't read this folder", path); free(l.e); return false; }
+        dirlist_t l = {0};
+        if (!read_dir(path, &l)) {
+            ui_message("Can't read this folder", path);
+            free(l.e);
+            return false;
+        }
         char t[200];
         snprintf(t, sizeof t, "%s  %s", title, path);
         int r = ui_list(t, l.n, ent_row, &l, 0, "A: Open  B: Up", 0, NULL);
@@ -173,8 +197,14 @@ bool browse_file_at(const char *title, const char *start, char *out, size_t n)
             size_t len = strlen(path);
             if (len && path[len - 1] == '/') path[--len] = 0;
             char *slash = strrchr(path, '/');
-            if (slash) { slash[1] = 0; continue; }   /* "sd:/dir" goes to "sd:/"; "sd:" (was the drive) has none */
-            if (nr > 1) { at_roots = true; continue; }
+            if (slash) {
+                slash[1] = 0;
+                continue;
+            } /* "sd:/dir" goes to "sd:/"; "sd:" (was the drive) has none */
+            if (nr > 1) {
+                at_roots = true;
+                continue;
+            }
             return false;
         }
         if (l.e[r].dir) {
@@ -189,7 +219,10 @@ bool browse_file_at(const char *title, const char *start, char *out, size_t n)
     }
 }
 
-bool browse_file(const char *title, char *out, size_t n) { return browse_file_at(title, NULL, out, n); }
+bool browse_file(const char *title, char *out, size_t n)
+{
+    return browse_file_at(title, NULL, out, n);
+}
 
 /* ---------------------------------------------------------------- NAND */
 
@@ -205,7 +238,7 @@ static bool nand_try(const char *p, char paths[4][64], int *n)
     s32 fd = ISFS_Open(p, ISFS_OPEN_READ);
     if (fd < 0) {
         size_t l = strlen(nand_diag);
-        snprintf(nand_diag + l, sizeof nand_diag - l, "%s: error %d\n", p + 16, (int)fd);   /* from the title id on */
+        snprintf(nand_diag + l, sizeof nand_diag - l, "%s: error %d\n", p + 16, (int)fd); /* from the title id on */
         return false;
     }
     ISFS_Close(fd);
@@ -215,7 +248,7 @@ static bool nand_try(const char *p, char paths[4][64], int *n)
 
 static void nand_try_title(const char *id, char paths[4][64], int *n)
 {
-    static const char *const NAMES[2] = { "rvforest.dat", "RVFOREST.DAT" };
+    static const char *const NAMES[2] = {"rvforest.dat", "RVFOREST.DAT"};
     for (int k = 0; k < 2 && *n < 4; k++) {
         char p[64];
         snprintf(p, sizeof p, "/title/00010000/%s/data/%s", id, NAMES[k]);
@@ -225,11 +258,15 @@ static void nand_try_title(const char *id, char paths[4][64], int *n)
 
 int nand_find_accf(char paths[4][64])
 {
-    static const char *const IDS[4] = { "52555545", "52555550", "5255554a", "5255554b" };   /* RUUE RUUP RUUJ RUUK */
+    static const char *const IDS[4] = {"52555545", "52555550", "5255554a", "5255554b"}; /* RUUE RUUP RUUJ RUUK */
     int n = 0;
     nand_diag[0] = 0;
-    if (!nand_ok) { snprintf(nand_diag, sizeof nand_diag, "The NAND filesystem could not be started."); return 0; }
-    for (int i = 0; i < 4; i++) nand_try_title(IDS[i], paths, &n);
+    if (!nand_ok) {
+        snprintf(nand_diag, sizeof nand_diag, "The NAND filesystem could not be started.");
+        return 0;
+    }
+    for (int i = 0; i < 4; i++)
+        nand_try_title(IDS[i], paths, &n);
     u32 cnt = 0;
     s32 r = ISFS_ReadDir("/title/00010000", NULL, &cnt);
     if (r < 0 || !cnt) {
@@ -253,18 +290,38 @@ uint8_t *nand_read(const char *path, size_t *len, int *err)
 {
     *err = 0;
     s32 fd = ISFS_Open(path, ISFS_OPEN_READ);
-    if (fd < 0) { *err = fd; return NULL; }
+    if (fd < 0) {
+        *err = fd;
+        return NULL;
+    }
     fstats *st = memalign(32, sizeof(fstats));
-    if (!st || ISFS_GetFileStats(fd, st) < 0) { free(st); ISFS_Close(fd); *err = -1; return NULL; }
+    if (!st || ISFS_GetFileStats(fd, st) < 0) {
+        free(st);
+        ISFS_Close(fd);
+        *err = -1;
+        return NULL;
+    }
     u32 size = st->file_length;
     free(st);
     uint8_t *buf = malloc(size ? size : 1), *chunk = memalign(32, 0x8000);
-    if (!buf || !chunk) { free(buf); free(chunk); ISFS_Close(fd); *err = -2; return NULL; }
+    if (!buf || !chunk) {
+        free(buf);
+        free(chunk);
+        ISFS_Close(fd);
+        *err = -2;
+        return NULL;
+    }
     u32 done = 0;
     while (done < size) {
         u32 n = size - done > 0x8000 ? 0x8000 : size - done;
         s32 r = ISFS_Read(fd, chunk, n);
-        if (r <= 0) { *err = r; free(buf); free(chunk); ISFS_Close(fd); return NULL; }
+        if (r <= 0) {
+            *err = r;
+            free(buf);
+            free(chunk);
+            ISFS_Close(fd);
+            return NULL;
+        }
         memcpy(buf + done, chunk, r);
         done += r;
     }
@@ -278,16 +335,27 @@ bool nand_write(const char *path, const uint8_t *buf, size_t len, int *err)
 {
     *err = 0;
     s32 fd = ISFS_Open(path, ISFS_OPEN_RW);
-    if (fd < 0) { *err = fd; return false; }
+    if (fd < 0) {
+        *err = fd;
+        return false;
+    }
     uint8_t *chunk = memalign(32, 0x8000);
-    if (!chunk) { ISFS_Close(fd); *err = -2; return false; }
+    if (!chunk) {
+        ISFS_Close(fd);
+        *err = -2;
+        return false;
+    }
     size_t done = 0;
     bool ok = true;
     while (done < len) {
         u32 n = len - done > 0x8000 ? 0x8000 : len - done;
         memcpy(chunk, buf + done, n);
         s32 r = ISFS_Write(fd, chunk, n);
-        if (r != (s32)n) { *err = r; ok = false; break; }
+        if (r != (s32)n) {
+            *err = r;
+            ok = false;
+            break;
+        }
         done += n;
     }
     free(chunk);
@@ -297,16 +365,21 @@ bool nand_write(const char *path, const uint8_t *buf, size_t len, int *err)
 
 /* ---------------------------------------------------------------- data.bin */
 
-#define HDR_SIZE 0xF0C0u
-#define BK_SIZE 0x80u
-#define FHDR_SIZE 0x80u
+#define HDR_SIZE   0xF0C0u
+#define BK_SIZE    0x80u
+#define FHDR_SIZE  0x80u
 #define FILE_MAGIC 0x03ADF17Eu
-#define MAX_FILES 2048
+#define MAX_FILES  2048
 
-static const uint8_t SD_KEY[16] = { 0xAB, 0x01, 0xB9, 0xD8, 0xE1, 0x62, 0x2B, 0x08, 0xAF, 0xBA, 0xD8, 0x4D, 0xBF, 0xC2, 0xA5, 0x5D };
-static const uint8_t SD_IV[16] = { 0x21, 0x67, 0x12, 0xE6, 0xAA, 0x1F, 0x68, 0x9F, 0x95, 0xC5, 0xA2, 0x23, 0x24, 0xDC, 0x6A, 0x98 };
+static const uint8_t SD_KEY[16] = {0xAB, 0x01, 0xB9, 0xD8, 0xE1, 0x62, 0x2B, 0x08,
+                                   0xAF, 0xBA, 0xD8, 0x4D, 0xBF, 0xC2, 0xA5, 0x5D};
+static const uint8_t SD_IV[16] = {0x21, 0x67, 0x12, 0xE6, 0xAA, 0x1F, 0x68, 0x9F,
+                                  0x95, 0xC5, 0xA2, 0x23, 0x24, 0xDC, 0x6A, 0x98};
 
-static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+static uint32_t be32(const uint8_t *p)
+{
+    return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
+}
 
 bool databin_is(const char *path)
 {
@@ -318,7 +391,8 @@ bool databin_is(const char *path)
         aes128_t c;
         aes128_init_dec(&c, SD_KEY);
         aes128_cbc_decrypt(&c, SD_IV, h, h, HDR_SIZE);
-        ok = be32(h + 8) >= 0x72A0 && be32(h + 8) <= 0xF0A0 && be32(h + HDR_SIZE) == 0x70 && be32(h + HDR_SIZE + 4) == 0x426B0001;
+        ok = be32(h + 8) >= 0x72A0 && be32(h + 8) <= 0xF0A0 && be32(h + HDR_SIZE) == 0x70 &&
+             be32(h + HDR_SIZE + 4) == 0x426B0001;
     }
     free(h);
     fclose(f);
@@ -330,22 +404,34 @@ bool databin_is(const char *path)
 uint8_t *databin_extract(const char *path, size_t *len, char *err, size_t errn)
 {
     FILE *f = fopen(path, "rb");
-    if (!f) { snprintf(err, errn, "Can't open the file"); return NULL; }
+    if (!f) {
+        snprintf(err, errn, "Can't open the file");
+        return NULL;
+    }
     uint8_t *hdr = memalign(32, HDR_SIZE), *out = NULL;
     uint8_t fh[FHDR_SIZE] __attribute__((aligned(32)));
-    if (!hdr || fread(hdr, 1, HDR_SIZE, f) != HDR_SIZE) { snprintf(err, errn, "Not a data.bin"); goto done; }
+    if (!hdr || fread(hdr, 1, HDR_SIZE, f) != HDR_SIZE) {
+        snprintf(err, errn, "Not a data.bin");
+        goto done;
+    }
     aes128_t c;
     aes128_init_dec(&c, SD_KEY);
     aes128_cbc_decrypt(&c, SD_IV, hdr, hdr, HDR_SIZE);
     uint32_t bs = be32(hdr + 8);
-    if (bs < 0x72A0 || bs > 0xF0A0) { snprintf(err, errn, "Not a data.bin"); goto done; }
+    if (bs < 0x72A0 || bs > 0xF0A0) {
+        snprintf(err, errn, "Not a data.bin");
+        goto done;
+    }
     uint8_t bk[BK_SIZE];
     if (fread(bk, 1, BK_SIZE, f) != BK_SIZE || be32(bk) != 0x70 || be32(bk + 4) != 0x426B0001) {
         snprintf(err, errn, "The data.bin's file list is damaged");
         goto done;
     }
     uint32_t nfiles = be32(bk + 0x0C);
-    if (nfiles > MAX_FILES) { snprintf(err, errn, "The data.bin's file list is damaged"); goto done; }
+    if (nfiles > MAX_FILES) {
+        snprintf(err, errn, "The data.bin's file list is damaged");
+        goto done;
+    }
     long pos = HDR_SIZE + BK_SIZE;
     long best_pos = -1;
     uint32_t best_size = 0;
@@ -356,7 +442,7 @@ uint8_t *databin_extract(const char *path, size_t *len, char *err, size_t errn)
             goto done;
         }
         pos += FHDR_SIZE;
-        if (fh[10] == 2) continue;   /* folder */
+        if (fh[10] == 2) continue; /* folder */
         uint32_t size = be32(fh + 4);
         char name[0x41];
         memcpy(name, fh + 11, 0x40);
@@ -371,7 +457,10 @@ uint8_t *databin_extract(const char *path, size_t *len, char *err, size_t errn)
         if (step > (uint64_t)(0x7FFFFFFFL - pos)) break;
         pos += (long)step;
     }
-    if (best_pos < 0 || best_size > 0x7FFFFFF0u) { snprintf(err, errn, "No Animal Crossing save in this data.bin"); goto done; }
+    if (best_pos < 0 || best_size > 0x7FFFFFF0u) {
+        snprintf(err, errn, "No Animal Crossing save in this data.bin");
+        goto done;
+    }
     uint32_t padded = (best_size + 15) & ~15u;
     out = malloc(padded);
     if (!out || fseek(f, best_pos, SEEK_SET) || fread(out, 1, padded, f) != padded) {
@@ -398,14 +487,20 @@ bool load_any(ac_save_t *s, const char *path, char *err, size_t errn)
     if (!strncmp(path, NAND_PREFIX, strlen(NAND_PREFIX))) {
         int e;
         buf = nand_read(path + strlen(NAND_PREFIX), &len, &e);
-        if (!buf) { snprintf(err, errn, "Can't read the NAND save (error %d)", e); return false; }
+        if (!buf) {
+            snprintf(err, errn, "Can't read the NAND save (error %d)", e);
+            return false;
+        }
     } else if (databin_is(path)) {
         buf = databin_extract(path, &len, err, errn);
         if (!buf) return false;
-        keep = "";   /* a data.bin can't be written back: its signature is the console's */
+        keep = ""; /* a data.bin can't be written back: its signature is the console's */
     } else {
         buf = read_whole(path, &len);
-        if (!buf) { snprintf(err, errn, "Can't read the file"); return false; }
+        if (!buf) {
+            snprintf(err, errn, "Can't read the file");
+            return false;
+        }
     }
     if (!ac_load(s, buf, len, keep)) {
         free(buf);
