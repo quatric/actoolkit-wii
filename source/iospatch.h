@@ -12,7 +12,7 @@
 #define AHBPROT_DISABLED (*(vu32 *)0xCD800064 == 0xFFFFFFFF)
 
 /* Each returns how many places it patched, or -1 without HW_AHBPROT access. */
-int iospatch_ahbprot(void);   /* ES keeps HW_AHBPROT off across an IOS reload or a disc TMD */
-int iospatch_isfs(void);      /* ISFS: every title's files become readable/writable (clears -102) */
+int iospatch_ahbprot(void); /* ES keeps HW_AHBPROT off across an IOS reload or a disc TMD */
+int iospatch_isfs(void);    /* ISFS: every title's files become readable/writable (clears -102) */
 
 #endif

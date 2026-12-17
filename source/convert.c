@@ -4,7 +4,10 @@
 
 #include "convert.h"
 
-static int imin(int a, int b) { return a < b ? a : b; }
+static int imin(int a, int b)
+{
+    return a < b ? a : b;
+}
 
 static void copy_bytes(const ac_save_t *src, size_t so, ac_save_t *dst, size_t d, size_t n)
 {
@@ -16,7 +19,8 @@ static void copy_patterns(const ac_save_t *src, ac_save_t *dst, size_t s_po, siz
     const ac_profile_t *sp = &src->prof, *dp = &dst->prof;
     if (!sp->pattern_base || !dp->pattern_base) return;
     for (int slot = 0; slot < imin(sp->pattern_count, dp->pattern_count); slot++) {
-        size_t sa = s_po + sp->pattern_base + slot * sp->pattern_stride, da = d_po + dp->pattern_base + slot * dp->pattern_stride;
+        size_t sa = s_po + sp->pattern_base + slot * sp->pattern_stride,
+               da = d_po + dp->pattern_base + slot * dp->pattern_stride;
         char t[64];
         if (sp->pat_title_size && dp->pat_title_size) {
             ac_read_gc_string(src, sa + sp->pat_title, imin(sp->pat_title_size, dp->pat_title_size), t, sizeof t);
@@ -24,7 +28,8 @@ static void copy_patterns(const ac_save_t *src, ac_save_t *dst, size_t s_po, siz
         }
         if (sp->pat_palette && dp->pat_palette) ac_w8(dst, da + dp->pat_palette, ac_u8(src, sa + sp->pat_palette));
         if (sp->pat_pixels_size && dp->pat_pixels_size)
-            copy_bytes(src, sa + sp->pat_pixels, dst, da + dp->pat_pixels, imin(sp->pat_pixels_size, dp->pat_pixels_size));
+            copy_bytes(src, sa + sp->pat_pixels, dst, da + dp->pat_pixels,
+                       imin(sp->pat_pixels_size, dp->pat_pixels_size));
     }
 }
 
@@ -36,7 +41,8 @@ static void copy_houses(const ac_save_t *src, ac_save_t *dst, size_t sb, size_t 
         size_t sh = sb + sp->house_start + h * sp->house_stride, dh = db + dp->house_start + h * dp->house_stride;
         /* the headers differ (owner name 6 vs 8 bytes, ids moved), so only the rooms are copied */
         for (int r = 0; r < imin(sp->room_count, dp->room_count); r++)
-            copy_bytes(src, sh + sp->room_start + r * sp->room_stride, dst, dh + dp->room_start + r * dp->room_stride, imin(sp->room_stride, dp->room_stride));
+            copy_bytes(src, sh + sp->room_start + r * sp->room_stride, dst, dh + dp->room_start + r * dp->room_stride,
+                       imin(sp->room_stride, dp->room_stride));
     }
 }
 
@@ -46,7 +52,8 @@ static void copy_stalk(const ac_save_t *src, ac_save_t *dst, size_t sb, size_t d
     if (!sp->stalk_base || !dp->stalk_base) return;
     ac_w16(dst, db + dp->stalk_base + dp->stalk_buy_offset, ac_u16(src, sb + sp->stalk_base + sp->stalk_buy_offset));
     for (int i = 0; i < imin(sp->stalk_sell_count, dp->stalk_sell_count); i++)
-        ac_w16(dst, db + dp->stalk_base + dp->stalk_sell_offset + i * 2, ac_u16(src, sb + sp->stalk_base + sp->stalk_sell_offset + i * 2));
+        ac_w16(dst, db + dp->stalk_base + dp->stalk_sell_offset + i * 2,
+               ac_u16(src, sb + sp->stalk_base + sp->stalk_sell_offset + i * 2));
     if (sp->stalk_pattern_offset && dp->stalk_pattern_offset)
         ac_w16(dst, db + dp->stalk_base + dp->stalk_pattern_offset,
                imin(ac_u16(src, sb + sp->stalk_base + sp->stalk_pattern_offset), dp->stalk_pattern_max));
@@ -61,7 +68,8 @@ static void copy_core(const ac_save_t *src, ac_save_t *dst)
         ac_get_town_name(src, 0, t, sizeof t);
         ac_write_gc_string(dst, db + dp->town_name_offset, t, dp->p_name_max);
     }
-    if (sp->town_id_offset && dp->town_id_offset) ac_w16(dst, db + dp->town_id_offset, ac_u16(src, sb + sp->town_id_offset));
+    if (sp->town_id_offset && dp->town_id_offset)
+        ac_w16(dst, db + dp->town_id_offset, ac_u16(src, sb + sp->town_id_offset));
 
     for (int p = 0; p < imin(sp->player_count, dp->player_count); p++) {
         size_t spo = sb + sp->player_start + p * sp->player_stride, dpo = db + dp->player_start + p * dp->player_stride;
@@ -88,10 +96,13 @@ static void copy_core(const ac_save_t *src, ac_save_t *dst)
     for (int i = 0; i < imin(sp->acre_count, dp->acre_count); i++)
         ac_w16(dst, db + dp->acre_data_offset + i * 2, ac_acre(src, i));
     if (sp->buried_data_offset && dp->buried_data_offset)
-        copy_bytes(src, sb + sp->buried_data_offset, dst, db + dp->buried_data_offset, imin(sp->buried_data_size, dp->buried_data_size));
+        copy_bytes(src, sb + sp->buried_data_offset, dst, db + dp->buried_data_offset,
+                   imin(sp->buried_data_size, dp->buried_data_size));
 
-    for (int v = 0; v < imin(imin(sp->villager_count, dp->villager_count), 15); v++) {   /* the town's 15; islanders live elsewhere */
-        size_t svo = sb + sp->villager_start + v * sp->villager_stride, dvo = db + dp->villager_start + v * dp->villager_stride;
+    for (int v = 0; v < imin(imin(sp->villager_count, dp->villager_count), 15);
+         v++) { /* the town's 15; islanders live elsewhere */
+        size_t svo = sb + sp->villager_start + v * sp->villager_stride,
+               dvo = db + dp->villager_start + v * dp->villager_stride;
         int vid = ac_u16(src, svo + sp->v_id);
         ac_w16(dst, dvo + dp->v_id, vid);
         if (vid == 0) continue;
@@ -103,8 +114,10 @@ static void copy_core(const ac_save_t *src, ac_save_t *dst)
 
     copy_houses(src, dst, sb, db);
     copy_stalk(src, dst, sb, db);
-    if (sp->nook_style_offset && dp->nook_style_offset) ac_w8(dst, db + dp->nook_style_offset, ac_u8(src, sb + sp->nook_style_offset));
-    if (sp->grass_type_offset && dp->grass_type_offset) ac_w8(dst, db + dp->grass_type_offset, ac_u8(src, sb + sp->grass_type_offset));
+    if (sp->nook_style_offset && dp->nook_style_offset)
+        ac_w8(dst, db + dp->nook_style_offset, ac_u8(src, sb + sp->nook_style_offset));
+    if (sp->grass_type_offset && dp->grass_type_offset)
+        ac_w8(dst, db + dp->grass_type_offset, ac_u8(src, sb + sp->grass_type_offset));
 }
 
 static bool make_dst(ac_save_t *dst, game_type_t gt, const char *id, int start)
@@ -133,7 +146,9 @@ bool ac_convert_eplus_to_gafe(const ac_save_t *src, ac_save_t *dst)
 
 bool ac_convert_gafe_to_eplus(const ac_save_t *src, ac_save_t *dst)
 {
-    if ((src->game_type != GT_GC_VANILLA && src->game_type != GT_GC_DELUXE) || !make_dst(dst, GT_GC_EPLUS, "GAEJ", 0x10040)) return false;
+    if ((src->game_type != GT_GC_VANILLA && src->game_type != GT_GC_DELUXE) ||
+        !make_dst(dst, GT_GC_EPLUS, "GAEJ", 0x10040))
+        return false;
     copy_core(src, dst);
     dst->modified = true;
     return true;

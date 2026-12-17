@@ -4,7 +4,8 @@
 
 #include "editors.h"
 
-extern const uint8_t ac_models_z[], ac_models_z_end[], ac_pack_z[], ac_pack_z_end[], ac_designs_z[], ac_designs_z_end[], ac_dlc_z[], ac_dlc_z_end[];   /* modeldata.S */
+extern const uint8_t ac_models_z[], ac_models_z_end[], ac_pack_z[], ac_pack_z_end[], ac_designs_z[], ac_designs_z_end[],
+    ac_dlc_z[], ac_dlc_z_end[]; /* modeldata.S */
 
 /* A bundled file, inflated on first use (NULL when out of memory or the stream is bad). */
 static const uint8_t *inflate_bundle(const uint8_t *z, const uint8_t *end, size_t *len)
@@ -12,7 +13,10 @@ static const uint8_t *inflate_bundle(const uint8_t *z, const uint8_t *end, size_
     uLongf n = (uLongf)z[0] << 24 | z[1] << 16 | z[2] << 8 | z[3];
     uint8_t *b = malloc(n);
     if (!b) return NULL;
-    if (uncompress(b, &n, z + 4, end - z - 4) != Z_OK) { free(b); return NULL; }
+    if (uncompress(b, &n, z + 4, end - z - 4) != Z_OK) {
+        free(b);
+        return NULL;
+    }
     *len = n;
     return b;
 }

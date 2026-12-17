@@ -6,13 +6,14 @@
 
 static void add(slot_info_t *a, int *n, const char *name, int total, int used)
 {
-    if (*n < AN_MAX) a[(*n)++] = (slot_info_t){ name, total, used };
+    if (*n < AN_MAX) a[(*n)++] = (slot_info_t){name, total, used};
 }
 
 static int count_ne(const uint16_t *v, int n, int x)
 {
     int c = 0;
-    for (int i = 0; i < n; i++) c += v[i] != x;
+    for (int i = 0; i < n; i++)
+        c += v[i] != x;
     return c;
 }
 
@@ -25,14 +26,17 @@ void ac_analyze(ac_save_t *s, analysis_t *r)
     int empty = s->prof.empty_item, n;
 
     n = s->prof.town_item_count;
-    for (int i = 0; i < n; i++) buf[i] = ac_town_item(s, i);
+    for (int i = 0; i < n; i++)
+        buf[i] = ac_town_item(s, i);
     add(r->global, &r->nglobal, "Town Items", n, count_ne(buf, n, empty));
     n = s->prof.acre_count;
-    for (int i = 0; i < n; i++) buf[i] = ac_acre(s, i);
+    for (int i = 0; i < n; i++)
+        buf[i] = ac_acre(s, i);
     add(r->global, &r->nglobal, "Acres", n, count_ne(buf, n, 0));
     n = ac_villager_count(s);
     int used = 0;
-    for (int i = 0; i < n; i++) used += ac_get_resident_id(s, i) != 0xFFFF;
+    for (int i = 0; i < n; i++)
+        used += ac_get_resident_id(s, i) != 0xFFFF;
     add(r->global, &r->nglobal, "Villager Slots", n, used);
 
     if (!gc) {
@@ -44,19 +48,27 @@ void ac_analyze(ac_save_t *s, analysis_t *r)
         add(r->global, &r->nglobal, "Nook's Store", n, count_ne(buf, n, empty));
         int x, y;
         used = 0;
-        for (int i = 0; i < AC_BUILDING_COUNT; i++) { ac_get_building(s, i, &x, &y); used += x || y; }
+        for (int i = 0; i < AC_BUILDING_COUNT; i++) {
+            ac_get_building(s, i, &x, &y);
+            used += x || y;
+        }
         add(r->global, &r->nglobal, "Buildings", AC_BUILDING_COUNT, used);
         used = 0;
-        for (int i = 0; i < AC_SIGN_COUNT; i++) { ac_get_sign(s, i, &x, &y); used += x || y; }
+        for (int i = 0; i < AC_SIGN_COUNT; i++) {
+            ac_get_sign(s, i, &x, &y);
+            used += x || y;
+        }
         add(r->global, &r->nglobal, "Signs", AC_SIGN_COUNT, used);
         used = 0;
-        for (int i = 0; i < s->prof.grass_data_size; i++) used += ac_get_grass(s, i) != 0;
+        for (int i = 0; i < s->prof.grass_data_size; i++)
+            used += ac_get_grass(s, i) != 0;
         add(r->global, &r->nglobal, "Grass Tiles (Worn)", s->prof.grass_data_size, used);
-        static const char *const MN[] = { "Museum: Fossils", "Museum: Fish", "Museum: Insects", "Museum: Art" };
+        static const char *const MN[] = {"Museum: Fossils", "Museum: Fish", "Museum: Insects", "Museum: Art"};
         for (int k = 0; k < MUSEUM_KINDS; k++) {
             n = ac_get_museum(s, k, m);
             used = 0;
-            for (int i = 0; i < n; i++) used += m[i] != 0;
+            for (int i = 0; i < n; i++)
+                used += m[i] != 0;
             add(r->global, &r->nglobal, MN[k], n, used);
         }
         add(r->global, &r->nglobal, "DLC Slots", DLC_SLOT_COUNT, ac_dlc_count(s));
@@ -89,18 +101,21 @@ void ac_analyze(ac_save_t *s, analysis_t *r)
         for (int i = 0; i < 8; i++) {
             ac_get_pattern_title(s, p, i, t, sizeof t);
             char *q = t;
-            while (*q == ' ') q++;
+            while (*q == ' ')
+                q++;
             used += *q != 0;
         }
         add(c, nc, "Patterns", 8, used);
         bool bits[80];
         n = ac_get_encyclopedia_fish(s, p, bits);
         used = 0;
-        for (int i = 0; i < n; i++) used += bits[i];
+        for (int i = 0; i < n; i++)
+            used += bits[i];
         add(c, nc, "Encyclopedia: Fish", n, used);
         n = ac_get_encyclopedia_insects(s, p, bits);
         used = 0;
-        for (int i = 0; i < n; i++) used += bits[i];
+        for (int i = 0; i < n; i++)
+            used += bits[i];
         add(c, nc, "Encyclopedia: Insects", n, used);
         int ct = 0, cu = 0;
         for (int i = 0; i < ac_catalog_range_count; i++) {
