@@ -260,12 +260,12 @@ static bool nand_put(const char *nandpath, const uint8_t *data, size_t len)
     if (sd_dir(dir, sizeof dir)) {
         stamp(stampb, sizeof stampb);
         snprintf(bk, sizeof bk, "%s/RVFOREST-%s.bak", dir, stampb);
-        if (!write_whole(bk, old, olen) &&
-            !ui_confirm("No backup", "The backup could not be written. Write the save anyway?")) {
+        if (write_whole(bk, old, olen)) {
+            snprintf(g_note, sizeof g_note, "The old save was backed up to\n%s", bk);
+        } else if (!ui_confirm("No backup", "The backup could not be written. Write the save anyway?")) {
             free(old);
             return false;
         }
-        snprintf(g_note, sizeof g_note, "The old save was backed up to\n%s", bk);
     } else if (!ui_confirm("No backup", "There's no SD card or USB drive to back the old save up to. Write anyway?")) {
         free(old);
         return false;
